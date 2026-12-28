@@ -96,6 +96,12 @@
   background: var(--wd-pine);
   box-shadow: inset 0 0 0 2px var(--wd-card);
 }
+.wd-ferry .wd-btn[aria-pressed='true']:not(:disabled):hover,
+.wd-ferry .wd-btn[aria-pressed='true']:focus-visible {
+  color: var(--wd-card);
+  border-color: var(--wd-pine);
+  background: var(--wd-pine);
+}
 .wd-ferry-console {
   display: grid;
   grid-template-columns: 1.25fr 1fr 1fr;
