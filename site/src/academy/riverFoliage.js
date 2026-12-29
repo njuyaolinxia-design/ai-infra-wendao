@@ -82,14 +82,15 @@ function peachInk(ctx,rng,variant){
 
 // Four variations of each brush, made once. The transparent gutter keeps
 // adjacent swatches apart in oblique views. UVs are anchored at the stem.
-export function foliageAtlas(rng,compact){
+export function foliageAtlas(rng,compact,{pineOnly=false}={}){
   const canvas=document.createElement('canvas');
   const side=compact?128:256;
   canvas.width=4*side;
-  canvas.height=2*side;
+  // Only the map needs peach blossoms. Keep the same pine texel density.
+  canvas.height=(pineOnly?1:2)*side;
   const ctx=canvas.getContext('2d');
   if(!ctx)return null;
-  for(let tile=0;tile<8;tile++){
+  for(let tile=0;tile<(pineOnly?4:8);tile++){
     ctx.save();
     ctx.translate((tile%4+.5)*side,(tile<4 ? .5 : 1.5)*side);
     ctx.scale(side/278,side/278);

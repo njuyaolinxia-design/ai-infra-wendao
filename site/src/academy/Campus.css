@@ -11,6 +11,7 @@
 .campus-start{flex-shrink:0}
 .campus-land{box-shadow:0 8px 32px #132d2512;border-radius:9px;overflow:hidden}
 .campus-caption{padding-block:9px 13px;color:var(--muted);font-size:15px}
+.campus-caption-actions{display:flex;align-items:center;gap:14px;flex-shrink:0}
 .campus-caption .arl-link{min-height:44px;white-space:nowrap}
 .campus-directory{border-block:1px solid var(--line);padding:4px 0}
 .campus-directory summary{display:flex;align-items:center;gap:9px;cursor:pointer;font:600 17px var(--serif);color:var(--jade);min-height:48px;list-style:none}

@@ -164,7 +164,9 @@ export default function MountainStage({region,progress,select,start,clock,setClo
         const module=await import('./flight.js');
         if(disposed)return;
         const create=await module.prepareFlight();
-        if(disposed)return;
+        // Reopening the guide can detach the map before effect cleanup runs.
+        // The flight controls require a canvas still inside their panel.
+        if(disposed||node!==canvas.current||!node.isConnected)return;
         flight.current=create(node,project,fail,()=>{if(!disposed)setReady(true);},events);
         const {index,mode,hour,earned,paused}=latest.current;
         flight.current.set(index,mode,hour,earned,paused);

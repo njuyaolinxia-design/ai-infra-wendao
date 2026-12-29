@@ -3,6 +3,7 @@ import Layout from '@theme/Layout';
 import Head from '@docusaurus/Head';
 import Link from '@docusaurus/Link';
 import useIsBrowser from '@docusaurus/useIsBrowser';
+import useIsomorphicLayoutEffect from '@docusaurus/useIsomorphicLayoutEffect';
 import useBrokenLinks from '@docusaurus/useBrokenLinks';
 import {useHistory,useLocation} from '@docusaurus/router';
 import {Icon,Dialog} from './common';
@@ -16,7 +17,8 @@ import Trial from './world/Trial';
 import {PeakReport} from './world/Peak.jsx';
 import Companion from './story/Companion';
 import Voyage from './BoatTour';
-import Welcome,{seenIntro} from './welcome/Welcome';
+import Welcome from './welcome/Welcome';
+import {openOnEntry,previewScript} from './welcome/introRoute';
 import {roomSteps,bookmarkRoom,lastRoom,resumeRoom} from './roomRoute';
 import RealmRoom from './room/RealmRoom';
 import painting from '../../static/img/eight-realms.webp';
@@ -112,24 +114,27 @@ export default function Campus({legacy=false}){
   const position=useRef(null),map=useRef(null);
   const resume=resumeRoom(mark,saved,progress);
   const region=requested||byId(selected)||resume?.region||byId(progress.at)||regions[0];
-  const travel={view,setView,position,defer:deferMap,paused:!!overlay||inRoom};
+  const travel={view,setView,position,defer:deferMap||overlay==='intro',paused:!!overlay||inRoom};
   const close=()=>show('');
   const links=useBrokenLinks();
   for(const anchor of ['room','atlas'])links.collectAnchor(anchor);
 
-  useEffect(()=>{
+  useIsomorphicLayoutEffect(()=>{
     setMark(lastRoom());
-    // Keep shader compilation off the first visitor's path into the lesson.
-    if(!legacy&&!stageId&&(!search&&!hash||params.get('guide')==='1')&&!seenIntro())show('intro');
-    else setDeferMap(false);
+    // Keep MountainStage off the first visitor's path so only the low-angle boat intro owns WebGL2.
+    if(!legacy&&openOnEntry({search,hash}))show('intro');
+    else {
+      document.documentElement.removeAttribute('data-boat-preview');
+      setDeferMap(false);
+    }
   },[]);
   useEffect(()=>{
-    if(!browser||params.get('guide')!=='1')return;
+    if(legacy||!browser||params.get('guide')!=='1')return;
     show('intro');
     const query=new URLSearchParams(search);
     query.delete('guide');
     history.replace({pathname,search:query.toString(),hash});
-  },[browser,pathname,search,hash,history]);
+  },[browser,legacy,pathname,search,hash,history]);
   useEffect(()=>{
     if(!inRoom)return;
     setDeferMap(false);
@@ -175,19 +180,13 @@ export default function Campus({legacy=false}){
   }
   function chooseGuide(begin){
     close();
-    // A first visit already has an interactive painting. Zoom to the ferry
-    // without downloading a scene that'll immediately be unmounted.
-    if(begin&&deferMap&&map.current?.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-      const frame=map.current.querySelector('.wd-layer');
-      frame.style.transformOrigin=regions[0].pos.map(n=>n+'%').join(' ');
-      frame.animate([{transform:'scale(1)'},{transform:'scale(1.13)'}],
-        {duration:320,fill:'forwards',easing:'ease-out'});
-      zoomTimer.current=setTimeout(()=>go('ferry'),320);
+    if(begin){
+      setDeferMap(false);
+      go('ferry');
       return;
     }
     setDeferMap(false);
-    if(begin)enter('ferry');
-    else if(inRoom)back();
+    if(inRoom)back();
     else requestAnimationFrame(()=>map.current?.querySelector('.wd-pin')?.focus({preventScroll:true}));
   }
   function start(id){
@@ -203,7 +202,10 @@ export default function Campus({legacy=false}){
   const title=legacy?'AI Infra 江湖 · 八境历练':'从零搭建强化学习系统 · RL Infra';
   return <Layout title={requested?region.place+' · '+region.skill:title} noFooter
     description="问道 AI Infra 第一卷 · 山河问道。通过八境学习强化学习基础设施（RL Infra），从一次划船决策到搭建、排查与优化训练系统。">
-    <Head><link rel="preload" href={painting} as="image"/></Head>
+    <Head>
+      {!legacy&&previewScript&&<script>{previewScript}</script>}
+      <link rel="preload" href={painting} as="image"/>
+    </Head>
     <main className="arl-wrap wd-world campus">
       {temporary&&<p role="status">当前只能临时保存进度，刷新后可能丢失。</p>}
       {playing||testing?<div className="campus-legacy">
@@ -233,8 +235,13 @@ export default function Campus({legacy=false}){
           </div>
           <div className="campus-caption">
             <span>点地名进课堂，<span>学概念、做实验、闯关、读代码。</span></span>
-            <button type="button" className="arl-link" onClick={()=>show('bag')} aria-haspopup="dialog"><Icon name="seal" size={17}/>
-              {progress.level} · 法宝 {progress.relics.length}/8</button>
+            <div className="campus-caption-actions">
+              <button type="button" className="arl-link" onClick={()=>show('bag')} aria-haspopup="dialog"><Icon name="seal" size={17}/>
+                {progress.level} · 法宝 {progress.relics.length}/8</button>
+              {!legacy&&<button type="button" className="arl-link campus-reboat" onClick={()=>show('intro')} aria-haspopup="dialog">
+                <Icon name="compass" size={17}/>低机位行舟
+              </button>}
+            </div>
           </div>
           <Directory course={course} sail={()=>show('voyage')}/>
           {overlay==='unavailable'&&<p role="status">这台设备暂时无法开启行舟，仍可在总图选择八境。</p>}

@@ -53,7 +53,7 @@ export function softenMesh(geometry,{crease=65,blend=.65}={}){
 
 // The banks share just two stone meshes. Reconstruct the one-ring neighbours
 // before rounding, so two differently painted sides of a ledge never crack.
-export function weatherStone(source){
+export function weatherStone(source,{refine=true}={}){
   const {position,pigment}=source.attributes;
   const groups=corners(position);
   const remap=[], points=[], shades=[], neighbours=[];
@@ -97,6 +97,7 @@ export function weatherStone(source){
     return geometry;
   }
   const far=mesh(faces);
+  if(!refine)return {far};
   const split=new Map(), refined=[];
   // Insert a single shared point per edge. Bend the edge back toward the
   // original rock, leaving soft bevels on the silhouette even at high zoom.
