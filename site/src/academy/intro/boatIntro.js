@@ -163,7 +163,8 @@ export function createBoatIntro(container, {onReady, onError, onStation, onFinis
 
   function recordWaterEvent(wx, wz, t, kind) {
     shared.uOarEvents.value[eventSlot].set(wx, wz, t);
-    shared.uOarKinds.value[eventSlot] = kind;
+    const heading=boat.group.rotation.y;
+    shared.uOarImpact.value[eventSlot].set(kind,Math.sin(heading),Math.cos(heading));
     eventSlot = (eventSlot + 1) & 7;
   }
 
@@ -198,8 +199,10 @@ export function createBoatIntro(container, {onReady, onError, onStation, onFinis
       station=index;
       onStation?.(index);
       if(index===0 && frameIndex===0)loadLeg('locks',2.8);
-      if(index===2)loadLeg('summit',11.4);
     }
+    // Keep the original preload window independent of the caption timing.
+    if(simTime>=5.55)loadLeg('summit',11.4);
+    canvas.toggleAttribute('data-turning',sample.turning);
     for(const models of loaded.splice(0)){
       stage.install(models);
       hasMirror=false;

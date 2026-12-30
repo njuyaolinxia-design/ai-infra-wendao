@@ -50,11 +50,21 @@ const commonGlsl = /* glsl */`
   }
 
   vec3 distantAir(vec3 color, vec3 p, float dist) {
-    float range = mix(dist,length(p.xz),uLift);
-    float fog = .59 + .31*(1.-smoothstep(0.,.92,uHour));
-    float valley = (1.-smoothstep(.5,18.,p.y)) * smoothstep(24.,89.,range);
-    float fade = smoothstep(30.,145.,range)*.78 + valley*.53;
-    return mix(color,air(),min(.96,fade*fog)*(1.-.86*uLift));
+    // Share the wash with the reflected pass. The outer banks dissolve
+    // towards the horizon while the eight islands stay legible from above.
+    float radius=length(p.xz*vec2(1.,.84));
+    float range=mix(dist,radius,uLift);
+    if(range<28.)return color;
+    vec2 drift=vec2(p.x+.32*p.z,p.z)*.012+vec2(uTime*.0017,0.);
+    vec2 wash=texture2D(uScroll,drift).ra;
+    float bank=1.-smoothstep(1.,14.,abs(p.y-3.-wash.x*6.));
+    float valley=bank*(.32+.35*wash.y)*smoothstep(28.,84.,range);
+    float fog=.57+.28*(1.-smoothstep(0.,.92,uHour));
+    float dusk=smoothstep(1.1,1.7,uHour)*(1.-smoothstep(2.1,2.62,uHour));
+    float fade=smoothstep(34.,148.,range)*fog+valley+.27*dusk*smoothstep(42.,70.,range);
+    float overhead=smoothstep(50.,132.,radius+22.*(wash.y-.5));
+    vec3 haze=air()+vec3(.05,.09,.10)*bank*wash.x;
+    return mix(color,haze,mix(min(.95,fade),overhead,uLift));
   }
 `;
 
@@ -88,8 +98,8 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
     uOarEvents: {
       value: Array.from({length: 8}, () => new Vector3(0, 0, -99)),
     },
-    uOarKinds: {
-      value: new Float32Array(8),
+    uOarImpact: {
+      value: Array.from({length:8},()=>new Vector3()),
     },
     // Exact y=0 waterline cut positions, XZ blade axes & continuous immersion depth (0 in air, 0.12..1.0 submerged)
     uBladeR: {value: new Vector3(1.3, 1.0, 14.0)},
@@ -283,9 +293,14 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         vec3 color = dye;
 
         if (vWinGlow < -2.5) {
-          vec2 stream=vec2(vPos.x*2.2+vPos.z*.8, vPos.y*.16+uTime*1.37);
-          float spray=texture2D(uScroll,stream).a + .38*texture2D(uScroll,stream*vec2(2.3,.7)).r-.23;
-          vec3 foam=mix(vec3(.24,.55,.63),vec3(.98,1.,1.),spray+max(.0,.4-.24*vPos.y));
+          vec2 stream=vec2(vPos.x*1.54+vPos.z*.36, vPos.y*.19+uTime*1.34);
+          float spray=texture2D(uScroll,stream).a;
+          float veil=texture2D(uScroll,stream*vec2(.34,.45)).r;
+          float foot=1.-smoothstep(.12,1.24,vPos.y);
+          if(vWinGlow < -3.5 && spray+.36*veil<.43)discard;
+          float light=.08+.56*spray+.29*veil+foot*.18;
+          if(vWinGlow < -3.5)light*=.76;
+          vec3 foam=mix(vec3(.11,.33,.44),vec3(.91,.99,1.),light);
           gl_FragColor=vec4(distantAir(foam,vPos,dist),1.);
           return;
         }
@@ -482,7 +497,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
       uniform vec4 uOarBounds;
       uniform float uBoatSpeed;
       uniform vec3 uOarEvents[8];
-      uniform float uOarKinds[8];
+      uniform vec3 uOarImpact[8];
       uniform vec3 uBladeR, uBladeL;
       uniform vec2 uBladeAxisR, uBladeAxisL;
       uniform vec2 uBladeSub;
@@ -526,9 +541,10 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
             }
 
             // (3) Directional broken spray plume & strong reflection-twisting normal shear behind pushing blade!
-            if (aft > -0.08 && aft < 0.85 && abs(along) < 0.45) {
-              float plumeEnv = smoothstep(-0.06, 0.06, aft) * exp(-aft * 2.9) * exp(-pow(along / (0.13 + aft * 0.24), 2.0));
-              oarSpray += plumeEnv * (0.28 + 0.72 * speck) * subDepth * 1.15;
+            if (aft > -0.08 && aft < 1.28 && abs(along) < 0.65) {
+              float across=(along-.12*aft-jitter*3.)/(.17+.18*aft);
+              float plumeEnv = smoothstep(-.07,.08,aft)*(1.-smoothstep(.12,1.28,aft))*exp(-across*across);
+              oarSpray += plumeEnv * (.38+.81*speck) * subDepth * 1.32;
               // Strong directional normal distortion visibly twists & fractures reflections behind the blade!
               float shear = sin(aft * 24.0 - uTime * 9.0 + fineN1 * 4.0) * plumeEnv * subDepth;
               wx += (pushDir.x * 0.52 + ax.x * 0.22) * shear;
@@ -542,7 +558,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         // (4) World-anchored directional afterglow wave strands (legible over dark tree reflections, ZERO big white circles!)
         for (int i = 0; i < 8; i++) {
           float age = uTime - uOarEvents[i].z;
-          float kind = uOarKinds[i];
+          float kind = uOarImpact[i].x;
           if (age >= 0.0 && age < 2.2) {
             vec2 dp = p - uOarEvents[i].xy;
             float r = length(dp);
@@ -568,10 +584,14 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
               } else if (kind < 1.5) {
                 // Kind 1: Submerged drive trail — directional fragmented spray flecks + warped reflection eddies
                 float fade = 1.0 - smoothstep(0.06, 1.35, age);
-                float spread = 0.12 + age * 0.20;
-                float patchMask = exp(-r * r / (spread * spread));
+                // Keep each broken tail on its own course as the skiff turns.
+                vec2 aft=uOarImpact[i].yz;
+                float along=dot(dp,aft);
+                float across=dot(dp,vec2(aft.y,-aft.x))+(fineN1-.5)*.20;
+                float spread = 0.18 + age * 0.30;
+                float patchMask = exp(-across*across/(spread*spread)-2.9*(along-.32)*(along-.32));
                 float waveArc = exp(-pow((r - spread * 0.92 + (fineN1 - 0.5) * 0.06) / 0.055, 2.0)) * strandMask;
-                oarSpray += patchMask * speck * (0.4 + 0.6 * strandMask) * fade * 0.62;
+                oarSpray += patchMask * (.3+1.12*speck) * (.66+.6*strandMask) * fade;
                 rippleCrest += waveArc * fade * 0.76;
                 rippleTrough += exp(-pow((r - spread * 1.12) / 0.06, 2.0)) * strandMask * fade * 0.62;
                 if (r > 0.02) {
@@ -631,13 +651,12 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         float behindBow = local.y + 2.38;
         float wakeFoam = 0.0;
         if (behindBow > 0.0 && behindBow < 13.0 && abs(local.x) < 6.0) {
-          float spread = abs(local.x) - (0.28 + behindBow * 0.28);
-          float vWave = exp(-spread * spread * 6.0) * smoothstep(0.0, 0.85, behindBow) * (1.0 - smoothstep(4.0, 12.5, behindBow));
-          float ridges = smoothstep(0.42, 0.96, cos(spread * 16.0 - uTime * 4.2 + w * 3.5));
-          float breakNoise = texture2D(uScroll, p * 0.9 + vec2(0.0, uTime * 0.22)).r;
-          wakeFoam += vWave * (.42 + .68 * ridges) * (.43+.76*smoothstep(.21,.71,breakNoise)) * uBoatSpeed;
-          float stern = smoothstep(1.9,3.6,local.y)*(1.-smoothstep(3.,9.,local.y));
-          wakeFoam += stern * exp(-local.x*local.x*1.3) * smoothstep(.32,.78,breakNoise) * uBoatSpeed;
+          vec2 churn = texture2D(uScroll,p*.46+vec2(0.,uTime*.22)).ra;
+          float spread=abs(local.x)-(.28+behindBow*.28)+(churn.x-.5)*.42;
+          float vWave=exp(-spread*spread*6.)*smoothstep(0.,.85,behindBow)*(1.-smoothstep(2.,7.,behindBow));
+          wakeFoam += vWave*(.14+.55*smoothstep(.37,.84,churn.y))*uBoatSpeed;
+          float stern=smoothstep(1.9,3.,local.y)*(1.-smoothstep(3.,6.,local.y));
+          wakeFoam += stern * exp(-local.x*local.x*1.3) * smoothstep(.4,.86,churn.y) * uBoatSpeed*.7;
           wx += sign(local.x) * vWave * 0.11 * uBoatSpeed;
         }
         float hullLap = smoothstep(0.76, 0.96, hullMask) * (1.0 - smoothstep(1.04, 2.15, hullMask))
@@ -720,6 +739,9 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         float foam = clamp(wakeFoam * 0.67 + oarSpray * 0.62, 0.0, 0.56);
         vec3 foamTint = mix(vec3(0.58, 0.80, 0.80), vec3(0.86, 0.78, 0.60), clamp(1.0 / (0.85 + 0.22 * bowDist2), 0.0, 0.52));
         color = mix(color, foamTint, foam);
+        // Just the crests of the blade eddies catch sky light. A lifted
+        // blade leaves these highlights at the point where it left the water.
+        color+=vec3(.27,.35,.37)*smoothstep(.26,1.18,oarSpray);
 
         float moonSpark = smoothstep(0.24, 0.42, w + wz * 0.6) * smoothstep(5.0, 32.0, dist) * (1.0 - archBand * 0.8);
         color += vec3(0.45, 0.72, 0.78) * moonSpark * 0.14;
@@ -859,8 +881,9 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
           p.z+=age*1.35;
           vec4 eye=viewMatrix*vec4(p,1.);
           gl_Position=projectionMatrix*eye;
-          gl_PointSize=clamp(projectionMatrix[1][1]*uResolution.y*.61*(1.+age)/max(1.,-eye.z),3.,110.);
-          vAlpha=.135*sin(age*3.14159);
+          bool drop=aPhase< -1.65;
+          gl_PointSize=clamp(projectionMatrix[1][1]*uResolution.y*(drop?.073:.84)*(1.+age)/max(1.,-eye.z),2.,116.);
+          vAlpha=(drop?.95:.19)*sin(age*3.14159);
           return;
         }
         p.x += sin(uTime * 0.45 + aPhase * 6.28) * 0.85;

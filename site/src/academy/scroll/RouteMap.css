@@ -11,9 +11,14 @@ html:not([data-theme=dark]) body:has(.campus){
 .ink-title{justify-content:space-between;min-height:min(7.1vw,107px);margin-bottom:min(.95vw,14px)}
 .ink-title h1{color:var(--sea);font:700 min(4.45vw,67px)/1.25 var(--serif);letter-spacing:.13em}
 .ink-title p{color:var(--jade);font:600 min(1.63vw,24px)/1.6 var(--serif);letter-spacing:.035em;padding-left:1em;border-left:2px solid var(--gold)}
-.ink-map{position:relative;isolation:isolate;aspect-ratio:1672/941;margin:0;background:#17423b;border-radius:5px}
+.ink-map{position:relative;isolation:isolate;container-type:inline-size;overflow:clip;aspect-ratio:1672/941;margin:0;background:#17423b;border-radius:5px}
 .ink-map :is(img,svg){position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
 .ink-map svg{fill:none;stroke-linecap:round;pointer-events:none}
+/* Align the button's second hit area to the picture from the label centre.
+   Only the island path accepts input. Its parent stays the sole focus stop. */
+.ink-map .ink-hit{inset:50% auto auto 50%;width:100cqw;max-width:none;height:auto;
+  transform:translate(calc(0% - var(--x)),calc(0% - var(--y)))}
+.ink-hit path{pointer-events:fill;cursor:pointer}
 .ink-map .tall{display:none}
 .ink-pin{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);gap:.34em;
   white-space:nowrap;font:650 clamp(14px,1.29vw,19px)/1.28 var(--serif);letter-spacing:.075em;
@@ -72,6 +77,7 @@ html:not([data-theme=dark]) body:has(.campus){
   .ink-map .tall{display:block}
   .ink-map .wide{display:none}
   .ink-pin{left:var(--tx);top:var(--ty);font-size:clamp(14px,3.9vw,17px);padding-block:.42em}
+  .ink-map .ink-hit{transform:translate(calc(0% - var(--tx)),calc(0% - var(--ty)))}
   .ink-key{font-size:14px;min-height:0}
   .ink-key h2,.ink-key .campus-start{font-size:17px}
   .ink-tools{justify-content:space-between;gap:0 .36em}

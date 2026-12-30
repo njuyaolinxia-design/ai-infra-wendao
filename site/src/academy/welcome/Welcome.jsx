@@ -192,7 +192,7 @@ export default function Welcome({onChoose,poster,portrait,prepareMap}) {
           onClick={e => {
             if (touchStart.current && e.detail) guardLessonTap(e);
             choose(true);
-          }}>直接开课</button>
+          }}>从问津渡开始</button>
         {ready&&!reduced&&<button type="button" className="intro-pause" aria-pressed={paused}
           onClick={togglePause}>{paused?'继续':'停桨'}</button>}
         {ready&&<button type="button" className="intro-stroke" aria-disabled={playback==='stroke'} onClick={strokeOnce}>{playback==='stroke'?'划行中':'手划一桨'}</button>}

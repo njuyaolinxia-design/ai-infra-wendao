@@ -341,5 +341,13 @@ export function dressLandmark(id,ctx) {
       b.boulder(rng,x,-.8,z,r,h,r*.86,0x7c877b,8,11);
       tree(ctx,x,h*.74,z,3.6,x>8?0xfc632e:0xcdde92);
     }
+    // Thin veils spill over the face of the centre rock between the two
+    // baked cascades. Leave patches of wet stone between the rivulets.
+    for(let i=0;i<19;i++){
+      const x=-1.29+1.76*rng(), width=.035+.13*rng(), reach=1.85+rng()*.56;
+      const p=(t,edge)=>[x+(x+.36)*t*.38+.047*Math.sin(10*t+i)+edge*width*(1+.5*t),
+        4.72-4.8*t*t,5.35+reach*t+.19*Math.sin(t*Math.PI)];
+      for(let j=0;j<8;j++)b.quad(p(j/8,0),p(j/8,1),p((j+1)/8,1),p((j+1)/8,0),0x99cfda,false,-4);
+    }
   }
 }

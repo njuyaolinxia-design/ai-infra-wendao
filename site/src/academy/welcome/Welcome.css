@@ -87,6 +87,8 @@ html[data-boat-preview]::before {
 @media(prefers-reduced-motion:reduce){.atlas-welcome[data-finished=true]{transition:none}}
 .boat-controls .intro-stroke{min-width:6em}
 .atlas-welcome .boat-stop{background:linear-gradient(106deg,#0a2926f2,#0a2926cf)}
+.boat-intro-viewport:has(canvas[data-turning]) .boat-stop{opacity:0}
+@media(prefers-reduced-motion:no-preference){.boat-stop{transition:opacity .15s}}
 @media(max-width:660px){.boat-controls .intro-stroke{min-width:5em}}
 /* Leave the upper corners clear as both gatehouses fill the frame. */
 @media(min-aspect-ratio:6/5) and (min-width:1120px){

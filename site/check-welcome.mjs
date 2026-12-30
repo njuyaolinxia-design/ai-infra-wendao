@@ -22,7 +22,9 @@ export async function checkWelcome(withPage,site){
     assert.equal(w.localStorage.getItem(key),'explore');
     const pins=doc.querySelectorAll('.ink-pin');
     assert.equal(pins.length,8);
+    assert.equal(doc.querySelectorAll('.ink-map button,.ink-map [tabindex]').length,8);
     for(const [i,pin] of [...pins].entries()){
+      for(const shape of ['wide','tall'])assert(pin.querySelector('.ink-hit.'+shape+' path')?.getAttribute('d'));
       assert.equal(pin.dataset.realm,regions[i].id);
       assert(pin.textContent.includes(regions[i].place));
       const row=doc.querySelectorAll('.ink-entry')[i];
@@ -71,10 +73,15 @@ export async function checkWelcome(withPage,site){
     await ready(()=>!doc.querySelector('dialog')&&!w.location.search);
   },saved);
   await withPage('',async(w,doc,ready)=>{
-    for(const {id} of regions)for(const selector of ['.ink-pin','.ink-entry']){
-      doc.querySelector(selector+'[data-realm='+id+']').click();
+    for(const {id} of regions)for(const area of ['pin','entry','wide','tall']){
+      const pin='.ink-pin[data-realm='+id+']';
+      const target=doc.querySelector(area==='entry'?'.ink-entry[data-realm='+id+']':
+        area==='pin'?pin:pin+' .'+area+' path');
+      target.dispatchEvent(new w.MouseEvent('click',{bubbles:true,detail:1}));
       await ready(()=>doc.querySelector('#room[data-realm='+id+'][data-step=read]'));
       assert.equal(w.location.href,site+roomPath(id).slice(1));
+      assert(doc.querySelector('.rr-thumbnail[aria-haspopup=dialog]'));
+      assert(!doc.querySelector('.rr-painting img'));
       doc.querySelector('.rr-header button').click();
       await ready(()=>doc.querySelector('.ink-map'));
     }

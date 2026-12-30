@@ -1,7 +1,8 @@
-import React from 'react';
+import React,{useRef} from 'react';
 import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {stations} from './stations';
+import {wideLandmarks,tallLandmarks} from './landmarks';
 import {guardLessonTap} from '../welcome/introInput';
 import './RouteMap.css';
 
@@ -21,6 +22,17 @@ export default function RouteMap({loadArt,curriculum,resume,go,replay,bag,unavai
   const explore = useBaseUrl('/world/');
   const {world,course,saved,items,recommended} = curriculum;
   const current = resume?.region.id || recommended?.id || 'ferry';
+  const press = useRef(null);
+  function startTap(e) {
+    // Touch browsers may retarget a near miss on the water to a nearby path.
+    const {clientX:x,clientY:y}=e;
+    const pin=document.elementFromPoint(x,y)?.closest('.ink-pin');
+    press.current = {x,y,pin,moved:!e.isPrimary};
+  }
+  function trackTap(e) {
+    const p = press.current;
+    if(p && Math.hypot(e.clientX-p.x,e.clientY-p.y)>5)p.moved=true;
+  }
   function stationButtons(pins) {
     return stations.map(({id,number,place,skill,wide,tall,task},i) => {
       const studied = !!(world.scores[id] || saved.voyages[id]?.attempts || items[i].done);
@@ -29,9 +41,15 @@ export default function RouteMap({loadArt,curriculum,resume,go,replay,bag,unavai
         aria-label={place+'，'+skill+'。'+task+state} className={pins?'ink-pin':'ink-entry'}
         style={pins?{'--x':wide[0]+'%','--y':wide[1]+'%','--tx':tall[0]+'%','--ty':tall[1]+'%'}:undefined}
         onClick={e=>{
+          const p=press.current;
+          if(pins && e.detail && p && (p.moved || p.pin!==e.currentTarget))return;
           if(id==='ferry' && e.detail) guardLessonTap(e);
           go(id);
         }}>
+        {pins&&<>
+          <svg className="ink-hit wide" aria-hidden="true" viewBox="0 0 1672 941"><path d={wideLandmarks[id]}/></svg>
+          <svg className="ink-hit tall" aria-hidden="true" viewBox="0 0 1086 1448"><path d={tallLandmarks[id]}/></svg>
+        </>}
         <b>{number}</b>
         {pins?place:<span><strong>{place}</strong><em>{skill}</em><span>{task}</span></span>}
         {state&&<i title={state}>✓</i>}
@@ -46,7 +64,8 @@ export default function RouteMap({loadArt,curriculum,resume,go,replay,bag,unavai
           <h1 id="campus-title">八境行舟</h1>
           <p>从左下的石桥出发，沿金线过双闸。<br/>到瀑布前收桨，回头看走过的八站。</p>
         </header>
-        <figure className="ink-map">
+        <figure className="ink-map" onPointerDown={startTap} onPointerMove={trackTap} onPointerUp={trackTap}
+          onPointerCancel={()=>{if(press.current)press.current.moved=true;}}>
           {loadArt&&<picture>
             <source media="(max-width: 640px)" srcSet={base+'tall.webp'}/>
             <img loading="lazy" src={base+'wide.webp'} alt="从渡口向右过水轮、铜炉，穿过双闸向左到月门和竹屋，再经塔到瀑布。"/>

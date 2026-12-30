@@ -156,6 +156,7 @@ function stageBuilder() {
     } else if (Math.abs(cx) > 7) {
       rings = Math.min(rings, 4);
     }
+    const mountain=cx*cx+cz*cz>65*65 && ry>5;
     const rows = [];
     for (let j = 0; j <= rings; j++) {
       const v = j / rings;
@@ -167,7 +168,8 @@ function stageBuilder() {
         const shoulder = 0.64 + 0.14 * joint;
         const run = Math.max(0, v - shoulder) / (1 - shoulder);
         const lip = 0.062 * Math.sin(j * 2.8 + a * 2);
-        const r = (1 - v * 0.16 - run * 0.5 + lip) * rib[i] * (0.93 + 0.1 * joint);
+        const profile=mountain?1.17-.99*Math.pow(v,1.7):1-v*.16-run*.5;
+        const r = (profile + lip) * rib[i] * (0.93 + 0.1 * joint);
         const h = (v - 0.33) * 1.18 + r * (x * tilt + z * 0.11) + joint * 0.06;
         const shade = (0.72 + v * 0.32 + 0.5 * lip) * (0.97 + 0.06 * joint);
         row.push(addVert([
@@ -432,24 +434,26 @@ function shoreVisibility(bank, blocks) {
   return {track, select};
 }
 
-// Use the same mesh and independent clipping masks for the hills and their
-// reflections. Overlapping rings keep a valley in view through both turns.
+// Stagger headlands, leaving channels through the foothills in the high view.
+// The bank and its reflection still share one culled mesh.
 function hills(compact) {
   const b=stageBuilder(),rng=makeRng(117);
   for(let layer=0;layer<3;layer++){
     const count=compact?48:72;
     for(let i=0;i<count;i++){
-      const a=i*TAU/count+layer*.19;
-      const r=84+layer*42+rng()*10+Math.sin(6*a)*7;
-      const h=(9+layer*13)*(.3+rng()*.72+.24*Math.cos(7*a));
+      const a=(i+rng()*.94)*TAU/count+layer*.19;
+      const ridge=.5+.29*Math.sin(4*a+layer*2.3)+.21*Math.cos(9*a-layer);
+      const r=91+layer*36+rng()*24+Math.sin(3*a+layer)*14;
+      const h=(16+layer*14)*(.12+ridge*(.48+rng()*.85));
       const x=Math.cos(a)*r,z=Math.sin(a)*r;
-      const size=10+layer*6;
-      b.boulder(rng,x,0,z,size,h,size*.8,[0x526f61,0x41646a,0x567280][layer],6,12);
-      if(!layer){
-        b.boulder(rng,x*.92,0,z*.92,6,h*.6,6,0x526754,4,9);
-        for(let k=0;k<4;k++)b.leafCrown(rng,x*.88+k,h*.25,z*.88,4,3,4,8);
+      const size=(10+layer*7)*(.7+rng()*.83);
+      if(layer || ridge>.27)b.boulder(rng,x,0,z,size,h,size*(.62+rng()*.53),[0x526f61,0x41646a,0x567280][layer],6,12);
+      if(!layer && ridge>.35){
+        const bank=.88+.08*rng();
+        b.boulder(rng,x*bank,0,z*bank,6,h*.54,7,0x526754,4,9);
+        for(let k=0;k<4;k++)b.leafCrown(rng,x*bank+k,h*.34,z*bank,4,3,4,8);
       }
-      if(i%4===3)b.endBlock();
+      if(i%2===1)b.endBlock();
     }
   }
   return b;

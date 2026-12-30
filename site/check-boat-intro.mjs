@@ -84,7 +84,20 @@ assert(!initialGuide(location,false,{...env,navigator:{connection:{saveData:true
 assert.deepEqual(stations.map(s=>s.id),Object.keys(landmarkRegistry));
 assert.equal(stops.length,8);
 assert.equal(duration,26);
-for(const [i,sec] of stops.entries())assert.equal(sampleVoyage(sec).index,i);
+// A caption must start with its landmark in view even when paused on
+// the first frame of a portrait approach.
+for(const [i,sec] of stops.entries()){
+  const sample=sampleVoyage(sec);
+  assert.equal(sample.index,i);
+  assert(!sample.turning && !sampleVoyage(sec+1.3).turning);
+  const {id}=stations[i],{x,z}=landmarkRegistry[id];
+  for(const aspect of [1.6,390/844,320/844]){
+    const eye=new PerspectiveCamera(aspect<1?74:55,aspect,.14,650);
+    frameCamera(eye,sample);
+    const centre=new Vector3(x,4,z).project(eye);
+    assert(Math.abs(centre.x)<.8 && Math.abs(centre.y)<.65 && centre.z<1,id);
+  }
+}
 for(let i=0;i<=260;i++){
   const t=i/10;
   assert(sampleVoyage(t).hour>=sampleVoyage(t-.1).hour);

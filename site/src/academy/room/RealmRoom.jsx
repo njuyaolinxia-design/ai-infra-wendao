@@ -1,9 +1,10 @@
-import React,{useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
+import {useHistory,useLocation} from '@docusaurus/router';
 import plates from '../scroll/plates.json';
 import {stations} from '../scroll/stations';
 import Link from '@docusaurus/Link';
-import {Icon} from '../common';
+import {Dialog,Icon} from '../common';
 import {byId,regions,trialPath} from '../world/regions';
 import {Guardian} from '../world/Atlas';
 import Battle from '../world/Battle';
@@ -116,8 +117,46 @@ function Code({id,world}){
   </>;
 }
 
+function Painting({id,place}) {
+  const base=useBaseUrl('/img/shanshui/');
+  const history=useHistory();
+  const {pathname,search,hash,state}=useLocation();
+  const trigger=useRef(null);
+  const [origin,setOrigin]=useState(null);
+  const open=origin!==null && state?.painting===id;
+  function enlarge(){
+    // A query-only navigation keeps the exercise mounted and scroll intact.
+    // Only a viewer opened in this room can appear on history traversal.
+    const query=new URLSearchParams(search);
+    query.set('art',id);
+    setOrigin(window.scrollY);
+    history.push({pathname,search:query.toString(),hash,state:{...state,painting:id}});
+  }
+  useEffect(()=>{
+    if(open || origin===null)return;
+    // Native Back may focus #room after popstate has already fired.
+    const frame=requestAnimationFrame(()=>{
+      window.scrollTo({top:origin,behavior:'instant'});
+      trigger.current?.focus({preventScroll:true});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[open,origin]);
+  return <>
+    <button ref={trigger} className="rr-thumbnail" type="button" aria-haspopup="dialog"
+      aria-label={'放大查看'+place+'原画'} onClick={enlarge}>
+      <img src={base+id+'.webp'} alt=""/>
+      <span aria-hidden="true"><Icon name="search" size={14}/>放大</span>
+    </button>
+    {open&&<Dialog title={place+'原画'} onClose={()=>history.goBack()}>
+      <figure className="rr-painting">
+        <figcaption>{place}</figcaption>
+        <img src={base+'full/'+id+'.webp'} alt={place+'山水原画'}/>
+      </figure>
+    </Dialog>}
+  </>;
+}
+
 export default function RealmRoom({id,step,go,curriculum,back,legacy}){
-  const image=useBaseUrl('/img/shanshui/'+id+'.webp');
   const region=byId(id),index=regions.indexOf(region);
   const page=sequence.findIndex(([key])=>key===step);
   const next=regions[index+1];
@@ -132,9 +171,11 @@ export default function RealmRoom({id,step,go,curriculum,back,legacy}){
   return <section key={id} className="rr-room" id="room" tabIndex={-1} aria-labelledby="rr-title" data-realm={id} data-step={step}>
     <header className="rr-header">
       <button type="button" className="arl-link" onClick={back}><Icon name="back" size={17}/>{legacy?'返回 3D 总图':'返回山水志'}</button>
-      <h1 id="rr-title"><b>{stations[index].number}</b>
-        <span>{region.place}<em>{region.skill}</em></span>
-        {plates.includes(id)?<img src={image} alt=""/>:<i aria-hidden="true">{stations[index].emblem}</i>}</h1>
+      <div className="rr-heading">
+        <h1 id="rr-title"><b>{stations[index].number}</b>
+          <span>{region.place}<em>{region.skill}</em></span></h1>
+        {plates.includes(id)?<Painting id={id} place={region.place}/>:<i aria-hidden="true">{stations[index].emblem}</i>}
+      </div>
       <small>第 {page+1} / 4 步</small>
     </header>
     <nav className="rr-steps" aria-label="本境学习顺序">
