@@ -343,7 +343,9 @@ export function createBoatIntro(container, {onReady, onError, onStation, onFinis
     if (disposed || document.hidden) return;
     try {
       if (bootStep) {
-        if (deferBoot?.(schedule)) return;
+        // Defer expensive setup during an exit press. Once compiled, the
+        // scene can appear without moving or replacing the pressed button.
+        if (bootStep !== reveal && deferBoot?.(schedule)) return;
         const run = bootStep;
         bootStep = null;
         run();

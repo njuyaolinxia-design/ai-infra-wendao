@@ -186,19 +186,24 @@ export default function Welcome({onChoose,poster,portrait,prepareMap}) {
         <h2 id="intro-title">{stations[index].place}</h2>
         <p id="intro-desc">{stations[index].task}</p>
       </header>
-      <div className="boat-controls">
+      {/* Disabled slots hit the bar. Only a touch that began on a button
+          should generate a click when the browser hit-tests again on lift. */}
+      <div className="boat-controls" onTouchEnd={e => {
+        if (e.target === e.currentTarget) e.preventDefault();
+      }}>
         <button ref={primary} type="button" data-guide="begin"
           onPointerDown={e => { touchStart.current = e.pointerType === 'touch'; }}
           onClick={e => {
             if (touchStart.current && e.detail) guardLessonTap(e);
             choose(true);
           }}>从问津渡开始</button>
-        {ready&&!reduced&&<button type="button" className="intro-pause" aria-pressed={paused}
+        {/* Keep both exits in their final slots while the scene loads. */}
+        {live&&!reduced&&<button type="button" className="intro-pause" disabled={!ready} aria-pressed={paused}
           onClick={togglePause}>{paused?'继续':'停桨'}</button>}
-        {ready&&<button type="button" className="intro-stroke" aria-disabled={playback==='stroke'} onClick={strokeOnce}>{playback==='stroke'?'划行中':'手划一桨'}</button>}
+        {live&&<button type="button" className="intro-stroke" disabled={!ready} aria-disabled={!ready||playback==='stroke'} onClick={strokeOnce}>{playback==='stroke'?'划行中':'手划一桨'}</button>}
         <button type="button" data-guide="browse" className="intro-dismiss" title="进入八境全景 (Esc)"
           onClick={()=>choose(false)}>跳全景</button>
-        {ready&&<button type="button" className="intro-replay" onClick={replay}>重播</button>}
+        {live&&<button type="button" className="intro-replay" disabled={!ready} onClick={replay}>重播</button>}
       </div>
       {ready&&<select className="boat-hour" aria-label="行舟时辰" value={hour}
         onChange={e=>{setHour(e.target.value);introRef.current?.setHour(e.target.value);}}>

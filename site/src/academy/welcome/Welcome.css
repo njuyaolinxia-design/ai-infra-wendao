@@ -67,6 +67,7 @@ html[data-boat-preview]::before {
 .boat-controls{left:50%;transform:translateX(-50%);bottom:max(3.5%,env(safe-area-inset-bottom));
   display:flex;align-items:center;white-space:nowrap;padding:5px;border-radius:6px;gap:4px}
 .atlas-welcome .boat-controls button{font:600 clamp(15px,1.36vw,19px)/1.4 var(--serif);min-height:44px;padding:6px 1em;border-radius:3px}
+.boat-controls button:disabled{opacity:.55;pointer-events:none}
 .boat-controls button:is(:hover,:focus-visible,[aria-pressed=true]){color:#ffe0a5;background:#325950}
 .boat-controls button[data-guide=begin]{background:#ffdf9c;color:#582112}
 .boat-controls button[data-guide=begin]:hover{background:#ffecc4}
