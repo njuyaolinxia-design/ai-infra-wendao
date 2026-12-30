@@ -547,18 +547,22 @@ export function strokePose(u, amp = 1.0) {
   return {sweep, dip, feather, pullPower};
 }
 
-export function createBoatHero(hullMaterial, haloUniforms) {
+export function createBoatHero(hullMaterial, haloUniforms, models={}) {
   const group = new Group();
-  const {geometry, lanternPivot, oarPivotL, oarPivotR} = buildHullGeometry();
+  const carved=models.boat && models.oar_left && models.oar_right;
+  const {geometry, lanternPivot, oarPivotL, oarPivotR} = carved ? {
+    geometry:models.boat, lanternPivot:new Vector3(.642,1.337,-1.976),
+    oarPivotL:new Vector3(-.859,.542,.054),oarPivotR:new Vector3(.859,.542,.054),
+  } : buildHullGeometry();
   const hullMesh = new Mesh(geometry, hullMaterial);
   hullMesh.frustumCulled = false;
   group.add(hullMesh);
 
   const lanternGroup = new Group();
   lanternGroup.position.copy(lanternPivot);
-  const lanternMesh = new Mesh(buildLanternGeometry(), hullMaterial);
+  const lanternMesh = new Mesh(carved?new BufferGeometry():buildLanternGeometry(), hullMaterial);
   lanternMesh.frustumCulled = false;
-  lanternGroup.add(lanternMesh);
+  if(!carved)lanternGroup.add(lanternMesh);
 
   const haloMat = new ShaderMaterial({
     uniforms: haloUniforms,
@@ -596,15 +600,15 @@ export function createBoatHero(hullMaterial, haloUniforms) {
   });
   const halo = new Mesh(new PlaneGeometry(1, 1), haloMat);
   halo.position.set(0, -0.18, 0);
-  halo.scale.setScalar(0.70);
+  halo.scale.setScalar(carved?1.2:.7);
   halo.frustumCulled = false;
   lanternGroup.add(halo);
   group.add(lanternGroup);
 
-  const oarL = new Mesh(buildOarGeometry(-1), hullMaterial);
+  const oarL = new Mesh(carved?models.oar_left:buildOarGeometry(-1), hullMaterial);
   oarL.position.copy(oarPivotL);
   oarL.frustumCulled = false;
-  const oarR = new Mesh(buildOarGeometry(1), hullMaterial);
+  const oarR = new Mesh(carved?models.oar_right:buildOarGeometry(1), hullMaterial);
   oarR.position.copy(oarPivotR);
   oarR.frustumCulled = false;
   group.add(oarL, oarR);
@@ -613,6 +617,10 @@ export function createBoatHero(hullMaterial, haloUniforms) {
   const pivotWorldR = new Vector3();
   const bladeTipLocalL = new Vector3(-1.62, -0.02, 0);
   const bladeTipLocalR = new Vector3(1.62, -0.02, 0);
+  if(carved){
+    bladeTipLocalL.set(-1.29,-.48,1.90);
+    bladeTipLocalR.set(1.29,-.48,1.90);
+  }
   const tipWorldL = new Vector3();
   const tipWorldR = new Vector3();
   const cutWorldL = new Vector3();
@@ -625,9 +633,11 @@ export function createBoatHero(hullMaterial, haloUniforms) {
 
   // Deterministic splash & wake trail synthesis strictly gated on true physical water contact (tipWorld.y <= 0.0)!
   // Computes exact y=0 waterline intersection cutWorldR/L + horizontal blade axis for meniscus & directional spray!
-  function update(time, cruising, onWaterEvent) {
-    const period = cruising ? STROKE_PERIOD : 4.6;
-    const amp = cruising ? 1.0 : 0.48;
+  function update(time, onWaterEvent) {
+    // Finish the sixth pull, then fold the blades alongside the gunwales.
+    const period = STROKE_PERIOD;
+    const stow = smooth(clamp((time-21.6)/1.3,0,1));
+    const amp = 1.0-stow;
     const uR = ((time / period) % 1 + 1) % 1;
     // Slight organic left/right phase offset only after first poised hold so pre-entry stays clean
     const uL = time > 0.15 ? (((time - 0.04) / period) % 1 + 1) % 1 : uR;
@@ -635,11 +645,26 @@ export function createBoatHero(hullMaterial, haloUniforms) {
     const pR = strokePose(uR, amp);
     const pL = strokePose(uL, amp);
 
-    oarR.rotation.set(pR.feather, pR.sweep, pR.dip, 'YZX');
-    oarL.rotation.set(-pL.feather, -pL.sweep, -pL.dip, 'YZX');
+    for (const pose of [pR,pL]) {
+      pose.sweep += (1.46-pose.sweep)*stow;
+      pose.dip += (-.08-pose.dip)*stow;
+      pose.feather += (1.3-pose.feather)*stow;
+      pose.pullPower *= 1-stow;
+    }
+    if(carved){
+      // The exported handles point aft in their rest pose. Rotate through
+      // the local X pin for immersion and swing inwards to stow.
+      for(const [oar,pose,side] of [[oarR,pR,1],[oarL,pL,-1]]){
+        const yaw=(.75*(pose.sweep-.39)*(1-stow)-.54*stow)*side;
+        oar.rotation.set(-.29-.62*pose.dip,yaw,0,'YXZ');
+      }
+    }else{
+      oarR.rotation.set(pR.feather, pR.sweep, pR.dip, 'YZX');
+      oarL.rotation.set(-pL.feather, -pL.sweep, -pL.dip, 'YZX');
+    }
 
-    lanternGroup.rotation.z = Math.sin(time * 1.45) * 0.042 + (pR.pullPower - 0.25) * 0.032;
-    lanternGroup.rotation.x = Math.cos(time * 1.12) * 0.030 + pR.pullPower * 0.040;
+    lanternGroup.rotation.z = carved?0: Math.sin(time * 1.45) * 0.042 + (pR.pullPower - 0.25) * 0.032;
+    lanternGroup.rotation.x = carved?0: Math.cos(time * 1.12) * 0.030 + pR.pullPower * 0.040;
 
     group.updateMatrixWorld(true);
     lanternWorld.set(0, -0.18, 0).applyMatrix4(lanternGroup.matrixWorld);

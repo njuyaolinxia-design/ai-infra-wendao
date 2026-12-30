@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {decodeModels} from './src/academy/intro/models.js';
 import {JSDOM} from 'jsdom';
-import {Frustum, Matrix4, PerspectiveCamera, Scene, Vector3} from 'three';
+import {Raycaster, Frustum, Matrix4, PerspectiveCamera, Scene, Vector3} from 'three';
+import {duration, sampleVoyage, frameCamera, stops} from './src/academy/intro/journey.js';
+import {initialGuide} from './src/academy/welcome/introRoute.js';
+import {landmarkRegistry} from './src/academy/intro/landmarkRegistry.js';
+import {stations} from './src/academy/scroll/stations.js';
+import {createBoatMaterials} from './src/academy/intro/boatShaders.js';
 import {buildBoatStage} from './src/academy/intro/boatStage.js';
 import {createBoatClock, strokeEndTime} from './src/academy/intro/boatIntro.js';
-import {STROKE_PERIOD} from './src/academy/intro/boatHull.js';
+import {STROKE_PERIOD,createBoatHero} from './src/academy/intro/boatHull.js';
 import {createExitHold, guardLessonTap} from './src/academy/welcome/introInput.js';
 
 // Only the immediate duplicate touch into the first experiment is ignored.
@@ -52,14 +60,43 @@ try {
   window.close();
 }
 
-// A step advances a full period, including from mid-drive. Never cross
-// the switch to the landing pose, even by a single frame.
-for (const start of [0, 0.78, 1.9, 2.4, 10.5, 15.8, 18.939]) {
-  assert.equal(strokeEndTime(start), start + STROKE_PERIOD);
+// A complete stroke, or a precise stop at the end of the lift.
+for (const start of [0,.78,1.9,2.4,10.5,15.8,18.939,19.95,22.8,25.96]) {
+  assert.equal(strokeEndTime(start),Math.min(duration,start+STROKE_PERIOD));
 }
-for (const start of [-1, 18.941, 19.95, 22.8, 28.4]) {
-  assert.equal(strokeEndTime(start), null);
+for (const start of [-1,duration,28.4]) assert.equal(strokeEndTime(start),null);
+const location={search:'',hash:''};
+const env={WebGL2RenderingContext:true,navigator:{},matchMedia:()=>({matches:false})};
+for(const key of ['arl.learning.v1','arl.world.v1','arl.academy.v1','arl.academy.berth.v1',
+  'arl.room.v1','arl.intro.v2','arl.engineer.design.v1','arl.incident.v1.replay']){
+  const {window:w}=new JSDOM('',{url:'https://example.org/'});
+  env.localStorage=w.localStorage;
+  assert(initialGuide(location,false,env));
+  w.localStorage.setItem(key,'saved');
+  assert(!initialGuide(location,false,env),key);
+  assert(initialGuide({...location,search:'?guide=1'},true,env));
+  assert.equal(w.localStorage.getItem(key),'saved');
+  w.close();
 }
+assert(!initialGuide({...location,hash:'#room'},false,env));
+assert(!initialGuide(location,false,{...env,matchMedia:()=>({matches:true})}));
+assert(!initialGuide(location,false,{...env,navigator:{connection:{saveData:true}}}));
+assert.deepEqual(stations.map(s=>s.id),Object.keys(landmarkRegistry));
+assert.equal(stops.length,8);
+assert.equal(duration,26);
+for(const [i,sec] of stops.entries())assert.equal(sampleVoyage(sec).index,i);
+for(let i=0;i<=260;i++){
+  const t=i/10;
+  assert(sampleVoyage(t).hour>=sampleVoyage(t-.1).hour);
+  assert.equal(sampleVoyage(t,'1').hour,1);
+  assert.equal(sampleVoyage(t,'2').hour,2);
+}
+assert.deepEqual(sampleVoyage(26),sampleVoyage(66));
+assert.equal(sampleVoyage(26).speed,0);
+assert.equal(sampleVoyage(26).lift,1);
+assert(sampleVoyage(7).point.x>sampleVoyage(0).point.x);
+assert(sampleVoyage(17).point.x<sampleVoyage(10).point.x);
+assert(sampleVoyage(23).point.z<sampleVoyage(17).point.z);
 
 // Run with node check-boat-intro.mjs. Frame 1 is the first render behind the poster.
 for (const compact of [false, true]) {
@@ -116,15 +153,50 @@ assert.equal(mobile.quality, 0.64);
 // Verify both passes independently. A vertex inside the actual camera
 // must survive even if its section was hidden by the previous pass.
 const scene = new Scene();
-const stage = buildBoatStage(scene, null, null, null, false);
+const materials=createBoatMaterials({});
+const stage = buildBoatStage(scene,materials.worldMat,materials.harborHaloMat,materials.moteMat,false);
+function checkClearance(){
+  scene.updateMatrixWorld(true);
+  stage.group.traverse(o=>{
+    if (o.geometry)assert(o.geometry.attributes.position.array.every(Number.isFinite),o.name);
+  });
+  for(const aspect of [1.6,.46]){
+    const eye = new PerspectiveCamera(aspect<1?74:55,aspect,.14,650);
+    for(let i=0;i<=230;i++){
+      const t=i/10,sample=sampleVoyage(t);
+      frameCamera(eye,sample);
+      const ray=new Raycaster(eye.position,sample.point.clone().sub(eye.position).normalize(),0,sample.point.distanceTo(eye.position));
+      const [hit]=ray.intersectObjects(stations.map(({id})=>stage.group.getObjectByName(id)));
+      assert(!hit,'obstruction at '+t+': '+hit?.object.name);
+    }
+  }
+}
+checkClearance();
+const models={};
+for(const leg of ['crossing','locks','summit']){
+  const model=readFileSync(new URL('./static/models/river/'+leg+'.bin',import.meta.url));
+  const raw=gunzipSync(model);
+  const batch=decodeModels(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.length));
+  stage.install(batch);
+  Object.assign(models,batch);
+}
+for(const {id} of stations)assert.equal(stage.group.getObjectByName(id).geometry,models[id]);
+for(const part of ['boat','oar_left','oar_right','wheel_rotor'])assert(models[part].index.count>0);
+const boat=createBoatHero(materials.hullMat,materials.shared,models);
+const contacts=[];
+for(let i=0;i<72;i++)boat.update(i*.05,(x,z,time,kind)=>contacts.push(kind));
+assert(contacts.includes(0)&&contacts.includes(1)&&contacts.includes(2));
+assert.equal(boat.update(23).subDepthR,0);
+boat.dispose();
+checkClearance();
 const bank = stage.group.children[0].geometry;
 const camera = new PerspectiveCamera(58, 0.53, 0.14, 240);
 const view = new Frustum(), vp = new Matrix4(), point = new Vector3();
 const mask = new Uint8Array(bank.index.count);
 let different = false;
-for (const z of [18, 9, 2, -4, -22, 18]) {
+for (const z of [18, 9, 2, -4, -22, -58, -68, 18]) {
   camera.position.set(0, 1.32, z);
-  camera.lookAt(0, 3.4, z - 12);
+  camera.lookAt(0, z<-50?11:3.4, z - 12);
   camera.updateMatrixWorld();
   view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   let mirrorCount;
@@ -145,5 +217,6 @@ for (const z of [18, 9, 2, -4, -22, 18]) {
 }
 assert(different);
 stage.dispose();
+materials.dispose();
 
 console.log('OK 行舟慢帧、恢复、降档边界与双视角岸景裁剪');

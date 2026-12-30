@@ -90,7 +90,7 @@ export default function Navbar(){
   // Docusaurus measures .navbar for desktop TOC highlighting on docs and blog pages.
   return <>
     <nav aria-label="主导航" className="navbar arl-nav"><div className="arl-nav-inner">
-      <Link to="/" className="arl-brand" aria-label={brand.siteName+' · 首页'}><img width="58" height="44" alt="" src={useBaseUrl('/img/mark.svg')}/><span>{brand.siteName}</span></Link>
+      <Link to="/" className="arl-brand" aria-label={brand.siteName+' · 首页'}><b className="ink-brand" aria-hidden="true">问</b><img width="58" height="44" alt="" src={useBaseUrl('/img/mark.svg')}/><span>{brand.siteName}</span></Link>
       <div className={'arl-links'+(menu?' open':'')} id="academy-menu">
         {sections.map(section=>section.links?
           <NavGroup key={section.id} {...{section,isCurrent,expanded,setExpanded}}/>:
@@ -105,6 +105,7 @@ export default function Navbar(){
           <a href={repo}>GitHub 仓库 <Icon name="external" size={15}/></a>
         </div>
       </div>
+      <span className="ink-caption">问道山水志<span>　/　八站路线图</span></span>
       <div className="arl-tools">
         <Link className="nav-help" to="/?guide=1" aria-label="新手指南" title="重新打开新手指南" onClick={()=>setExpanded(null)}><span aria-hidden="true">?</span><b>指南</b></Link>
         <button className="arl-album" title="我的印谱" aria-label="我的印谱" onClick={()=>{setShow(true);setExpanded(null);}}><Icon name="seal" size={19}/></button>

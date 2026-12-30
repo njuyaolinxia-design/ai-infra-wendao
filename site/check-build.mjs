@@ -408,8 +408,11 @@ assert.deepEqual([...infra.matchAll(/class="sys-count">(\d+)</g)].map(m=>m[1]),
 checkPage('docs/advanced/memory/', ['显存账本','参数','梯度','优化器状态','激活值','KV Cache']);
 checkPage('glossary/',['术语词典','GRPO','KV Cache']);
 checkPage('world/',['AI Infra 江湖','第一卷 · 山河问道','RL Infra']);
-const home=checkPage('',['问道 AI Infra','第一卷 · 山河问道','从问津渡开始','AI Infra 江湖','RL Infra','3D 全景地图','入门六关','系统实战']);
-assert.equal((home.match(/class="wd-pin"/g)||[]).length,8);
+const home=checkPage('',['问道 AI Infra','问道山水志','八境行舟','从左下的石桥出发','第一次来','带着问题来','重播行舟','自由御剑','RL Infra','3D 全景地图','入门六关','系统实战']);
+for(const selector of ['ink-pin','ink-entry'])assert.equal(home.split('class="'+selector+'"').length-1,8);
+assert(home.includes('navbar arl-nav'));
+assert(!home.includes('class="wd-stage'));
+assert(!home.includes('/tmp/'));
 for(const page of ['', 'world/', 'map/', 'volume/']){
   const html=read(page+'index.html');
   assert(!/class="(rc-point|vo-route|academy-stage)/.test(html),'parallel map on '+page);

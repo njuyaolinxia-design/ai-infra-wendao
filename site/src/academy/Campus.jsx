@@ -1,5 +1,7 @@
 import React,{useEffect,useState,useRef} from 'react';
 import Layout from '@theme/Layout';
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import RouteMap from './scroll/RouteMap';
 import Head from '@docusaurus/Head';
 import Link from '@docusaurus/Link';
 import useIsBrowser from '@docusaurus/useIsBrowser';
@@ -65,7 +67,7 @@ function Directory({sail,course}){
   return <details className="campus-directory">
     <summary><Icon name="book" size={19}/>找课程与工具 <small>按主题查阅</small><Icon name="chevron" size={16}/></summary>
     <div>
-      <section><b>读课与查先修</b>
+      <section><b>读课与查先修 · RL Infra</b>
         <Link to="/journey/">入门六关 · 点灯 {course.count}/6</Link>
         <Link to="/systems/">系统实战</Link>
         <Link to="/infra/">工程进阶</Link>
@@ -92,6 +94,8 @@ function Directory({sail,course}){
 }
 
 export default function Campus({legacy=false}){
+  const poster=useBaseUrl('/img/shanshui/ferry.webp');
+  const portrait=useBaseUrl('/img/shanshui/tall.webp');
   const browser=useIsBrowser(),history=useHistory();
   const {pathname,search,hash,state}=useLocation();
   const curriculum=useCurriculum();
@@ -112,7 +116,11 @@ export default function Campus({legacy=false}){
   const [selected,select]=useState(null);
   const [mark,setMark]=useState(null);
   const position=useRef(null),map=useRef(null);
-  const resume=resumeRoom(mark,saved,progress);
+  // Pre-room saves can still point at the last real lab or unfinished battle.
+  const previous=saved.latest;
+  const older=previous?.group==='voyages'?{id:previous.id,step:'lab'}:
+    progress.solved?{id:progress.at,step:'battle'}:null;
+  const resume=resumeRoom(mark||older,saved,progress);
   const region=requested||byId(selected)||resume?.region||byId(progress.at)||regions[0];
   const travel={view,setView,position,defer:deferMap||overlay==='intro',paused:!!overlay||inRoom};
   const close=()=>show('');
@@ -121,7 +129,7 @@ export default function Campus({legacy=false}){
 
   useIsomorphicLayoutEffect(()=>{
     setMark(lastRoom());
-    // Keep MountainStage off the first visitor's path so only the low-angle boat intro owns WebGL2.
+    // A first visit starts with only the boat. Defer the atlas artwork until the last turn.
     if(!legacy&&openOnEntry({search,hash}))show('intro');
     else {
       document.documentElement.removeAttribute('data-boat-preview');
@@ -178,16 +186,21 @@ export default function Campus({legacy=false}){
     setView('near');
     zoomTimer.current=setTimeout(()=>go(id,next),580);
   }
-  function chooseGuide(begin){
+  function chooseGuide(begin,failed=false){
     close();
+    setDeferMap(false);
     if(begin){
-      setDeferMap(false);
       go('ferry');
       return;
     }
-    setDeferMap(false);
     if(inRoom)back();
-    else requestAnimationFrame(()=>map.current?.querySelector('.wd-pin')?.focus({preventScroll:true}));
+    else {
+      if(failed)show('unavailable');
+      requestAnimationFrame(()=>{
+        map.current?.querySelector('.ink-pin[data-current=true]')?.focus({preventScroll:true});
+        map.current?.scrollIntoView({block:'start'});
+      });
+    }
   }
   function start(id){
     go(id,'battle');
@@ -203,8 +216,8 @@ export default function Campus({legacy=false}){
   return <Layout title={requested?region.place+' · '+region.skill:title} noFooter
     description="问道 AI Infra 第一卷 · 山河问道。通过八境学习强化学习基础设施（RL Infra），从一次划船决策到搭建、排查与优化训练系统。">
     <Head>
-      {!legacy&&previewScript&&<script>{previewScript}</script>}
-      <link rel="preload" href={painting} as="image"/>
+      {!legacy&&<script>{previewScript(poster,portrait)}</script>}
+      {legacy&&<link rel="preload" href={painting} as="image"/>}
     </Head>
     <main className="arl-wrap wd-world campus">
       {temporary&&<p role="status">当前只能临时保存进度，刷新后可能丢失。</p>}
@@ -219,6 +232,8 @@ export default function Campus({legacy=false}){
             choose={id=>go(id)} exit={back}/>}
       </div>:<>
         {!inRoom&&<section id="atlas" tabIndex={-1} ref={map} className="campus-atlas" aria-labelledby="campus-title">
+          {!legacy?<RouteMap loadArt={!deferMap} {...{curriculum,resume,go}} unavailable={overlay==='unavailable'}
+            replay={()=>show('intro')} bag={()=>show('bag')}/>:<>
           <header className="campus-heading">
             <div>
               <div className="arl-kicker">第一卷 · 山河问道<em/>RL Infra</div>
@@ -238,22 +253,20 @@ export default function Campus({legacy=false}){
             <div className="campus-caption-actions">
               <button type="button" className="arl-link" onClick={()=>show('bag')} aria-haspopup="dialog"><Icon name="seal" size={17}/>
                 {progress.level} · 法宝 {progress.relics.length}/8</button>
-              {!legacy&&<button type="button" className="arl-link campus-reboat" onClick={()=>show('intro')} aria-haspopup="dialog">
-                <Icon name="compass" size={17}/>低机位行舟
-              </button>}
             </div>
           </div>
+          </>}
           <Directory course={course} sail={()=>show('voyage')}/>
-          {overlay==='unavailable'&&<p role="status">这台设备暂时无法开启行舟，仍可在总图选择八境。</p>}
+          {legacy&&overlay==='unavailable'&&<p role="status">这台设备暂时无法开启行舟，仍可在总图选择八境。</p>}
         </section>}
         {inRoom&&<>
           {asked&&<p className="wd-lock" role="status">先在{region.place}破完 {region.moves.length} 招，再来参加突破考核。</p>}
           {mentor&&<Companion stage="battle" activity={region.id} onStart={()=>start(region.id)}/>}
-          <RealmRoom key={region.id} id={region.id} {...{step,go,curriculum,back}}/>
+          <RealmRoom key={region.id} id={region.id} {...{step,go,curriculum,back,legacy}}/>
           {step==='code'&&region.id==='peak'&&progress.scores.peak===region.moves.length&&<PeakReport/>}
         </>}
       </>}
-      {overlay==='intro'&&<Welcome onChoose={chooseGuide}/>}
+      {overlay==='intro'&&<Welcome prepareMap={()=>setDeferMap(false)} portrait={portrait} poster={poster} onChoose={chooseGuide}/>}
       {overlay==='bag'&&<Bag progress={progress} close={close} choose={id=>go(id,'battle')} reset={()=>{position.current=null;clearWorld();select('ferry');close();}}/>}
       {overlay==='voyage'&&<Voyage initial={1} levels={course.levels} onClose={close} onFailure={()=>show('unavailable')}/>}
     </main>

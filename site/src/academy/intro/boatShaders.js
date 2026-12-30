@@ -7,6 +7,18 @@ const commonGlsl = /* glsl */`
   uniform sampler2D uScroll;
   uniform vec3 uBowLamp;
   uniform vec3 uHarborLights[6];
+  uniform float uHour, uLift;
+  vec3 lightCycle(vec3 dawn, vec3 noon, vec3 dusk, vec3 night) {
+    return mix(mix(dawn,noon,smoothstep(0.,1.,uHour)),
+      mix(dusk,night,smoothstep(2.,3.,uHour)),smoothstep(1.,2.,uHour));
+  }
+  float lamp(vec3 p) {
+    float offset = 0.006*p.x - 0.007*p.z;
+    return .23 + .77*smoothstep(1.36+offset,2.48+offset,uHour);
+  }
+  vec3 air() {
+    return lightCycle(vec3(.98,.86,.69),vec3(.76,.89,.87),vec3(1.,.68,.42),vec3(.32,.44,.59));
+  }
 
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -23,9 +35,6 @@ const commonGlsl = /* glsl */`
     return (0.32 + 0.68 * max(0.0, dot(n, normalize(delta)))) * 0.78 / (1.35 + 0.16 * d2);
   }
 
-  // The two bridge lights and the four dock lights have disjoint reach.
-  // Reject whole clusters outside their fixed z extents padded by sqrt(120).
-  // Keep the actual normal, bow motion and near-field falloff per fragment.
   vec3 evalLanternLight(vec3 p, vec3 n, float bowBoost) {
     vec3 acc = vec3(0.0);
     vec3 toBow = uBowLamp - p;
@@ -36,39 +45,35 @@ const commonGlsl = /* glsl */`
       acc += vec3(1.0, 0.68, 0.30) * ndl * att * bowBoost;
     }
     float warm = 0.0;
-    if (abs(p.z + 4.35) < 11.0) {
-      for (int i = 0; i < 2; i++) warm += lampWeight(uHarborLights[i] - p, n);
-    } else if (p.z < -20.8 && p.z > -46.8) {
-      for (int i = 2; i < 6; i++) warm += lampWeight(uHarborLights[i] - p, n);
-    }
-    return acc + vec3(1.0, 0.68, 0.28) * warm;
+    for (int i = 0; i < 6; i++) warm += lampWeight(uHarborLights[i] - p, n);
+    return acc * (.6 + .65*lamp(p)) + vec3(1.,.61,.2)*warm*lamp(p);
   }
 
-  // Principle 3: Mist ONLY in distant mountain valleys (z < -62m) with Song-painting
-  // progressively fading distant mountain silhouettes (never a dark wall blocking the horizon!).
   vec3 distantAir(vec3 color, vec3 p, float dist) {
-    float valley = smoothstep(66.0, 140.0, dist) * (1.0 - smoothstep(2.0, 22.0, p.y));
-    float farWash = smoothstep(82.0, 195.0, dist) * 0.72;
-    float haze = clamp(valley * 0.58 + farWash, 0.0, 0.86);
-    vec3 valleyMist = vec3(0.20, 0.34, 0.43);
-    return mix(color, valleyMist, haze);
+    float range = mix(dist,length(p.xz),uLift);
+    float fog = .59 + .31*(1.-smoothstep(0.,.92,uHour));
+    float valley = (1.-smoothstep(.5,18.,p.y)) * smoothstep(24.,89.,range);
+    float fade = smoothstep(30.,145.,range)*.78 + valley*.53;
+    return mix(color,air(),min(.96,fade*fog)*(1.-.86*uLift));
   }
 `;
 
 export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex}) {
   const shared = {
     uTime: {value: 0},
+    uHour: {value: 0},
+    uLift: {value: 0},
     uReflection: {value: 1},
     uScroll: {value: scrollTex},
     uBowLamp: {value: new Vector3(0.55, 0.96, 13.0)},
     uHarborLights: {
       value: [
-        new Vector3(-4.05, 5.15, -4.35),
-        new Vector3(4.05, 5.15, -4.35),
-        new Vector3(-5.4, 3.55, -35.8),
-        new Vector3(-1.95, 1.05, -31.8),
-        new Vector3(2.35, 1.60, -34.2),
-        new Vector3(7.4, 3.25, -35.8),
+        new Vector3(-30.6, 5, 30.5),
+        new Vector3(-1, 3, 24),
+        new Vector3(22, 7, 11),
+        new Vector3(30, 7, 11),
+        new Vector3(-29, 3, -5),
+        new Vector3(-24, 6, -31),
       ],
     },
     uWood: {value: woodTex},
@@ -119,13 +124,14 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
     `,
     fragmentShader: commonGlsl + /* glsl */`
       uniform sampler2D uWood;
+      uniform vec2 uBoatAxis;
       uniform vec3 uBoatPos;
       varying vec3 vPos, vNormal, vPigment, vMeta, vLocal;
       varying vec2 vUv;
       void main() {
         // Clip any submerged oar/hull fragment from upside-down reflection AND let opaque water cleanly slice y < 0!
         if (uReflection < 0.0 && vPos.y < -0.004) discard;
-        if (uReflection > 0.0 && vPos.y < -0.006 && abs(vPos.x - uBoatPos.x) > 0.85) discard;
+        if (uReflection > 0.0 && vPos.y < -0.006) discard;
 
         vec3 n = normalize(vNormal);
         vec3 eye = cameraPosition;
@@ -141,7 +147,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         n = normalize(n + bump);
 
         // Distinguish outboard oar timber from interior cockpit so oars get warm rim wood sheen without making cockpit orange!
-        float isOutboard = smoothstep(0.68, 0.96, abs(vPos.x - uBoatPos.x));
+        float isOutboard = smoothstep(0.68, 0.96, abs(dot(vPos.xz-uBoatPos.xz,vec2(uBoatAxis.x,-uBoatAxis.y))));
         vec3 baseWood = vPigment * mix(vec3(1.0), woodSample.rgb * 1.92, vMeta.x);
 
         // Smooth damp darkening near waterline (gentler on outboard blades so wood grain stays legible!)
@@ -151,7 +157,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         if (vMeta.z > 0.5) {
           float flicker = 0.94 + 0.06 * sin(uTime * 4.8 + vLocal.y * 8.0);
           vec3 coreGlow = mix(vec3(1.0, 0.62, 0.22), vec3(1.0, 0.93, 0.70), smoothstep(-0.26, -0.12, vLocal.y));
-          gl_FragColor = vec4(coreGlow * (1.20 * flicker), 1.0);
+          gl_FragColor = vec4(coreGlow * ((.91+.42*lamp(vPos)) * flicker), 1.0);
           return;
         }
 
@@ -191,7 +197,8 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
 
         // Cockpit floor AO strictly inside the hull — never darken outboard oars!
         float ao = mix(smoothstep(-0.04, 0.44, vLocal.y), 1.0, isOutboard);
-        color *= 0.66 + 0.34 * ao;
+        color *= .8 + .25 * ao;
+        color += baseWood * lightCycle(vec3(.45,.29,.18),vec3(.41,.39,.3),vec3(.56,.25,.11),vec3(.42,.29,.21));
 
         gl_FragColor = vec4(color + dither(), 1.0);
       }
@@ -234,6 +241,9 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
             local.y += 0.014 * cos(breeze * 1.3);
           }
         #endif
+        if (windowGlow < -1.5 && windowGlow > -2.5) {
+          local.y += .5*max(0.,position.y-6.95)*sin(8.*uTime + position.x*7.);
+        }
         vec4 world = modelMatrix * local;
         vPos = world.xyz;
         vNormal = mat3(modelMatrix) * n;
@@ -255,7 +265,8 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         if (vSprig.z > 0.5) {
           vec4 brush = texture2D(uFoliage, vSprig.xy);
           if (brush.a < 0.36) discard;
-          dye *= brush.rgb;
+          if (dye.r > dye.g * 1.15) dye *= .68 + brush.g*.87;
+          else dye *= brush.rgb*1.35;
         }
 
         vec3 eye = cameraPosition;
@@ -271,19 +282,17 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         float dist = length(vPos - cameraPosition);
         vec3 color = dye;
 
-        // Two fixed ranges. The upper gullies take sky light while the
-        // toe of each ridge dissolves into the brighter river horizon.
-        if (vPos.z < -72.0) {
-          float far = smoothstep(104.0, 128.0, -vPos.z);
-          vec2 slope = vec2(vPos.x - vPos.y * 0.41, vPos.y + vPos.z * 0.14);
-          vec4 wash = texture2D(uScroll, slope * vec2(0.026, 0.014));
-          float strake = texture2D(uScroll, slope * vec2(0.085, 0.031) + wash.r * 0.08).a;
-          float low = 1.0 - smoothstep(-1.0, 11.0 + far * 5.0, vPos.y + 3.0 * (wash.a - 0.5));
-          float light = 0.87 + 0.042 * n.x + 0.15 * wash.a + 0.11 * strake;
-          vec3 ridge = mix(vec3(0.115, 0.209, 0.282), vec3(0.226, 0.343, 0.432), far);
-          ridge *= light;
-          ridge = mix(ridge, vec3(0.32, 0.47, 0.53), low * (0.51 + 0.18 * far));
-          gl_FragColor = vec4(ridge + dither(), 1.0);
+        if (vWinGlow < -2.5) {
+          vec2 stream=vec2(vPos.x*2.2+vPos.z*.8, vPos.y*.16+uTime*1.37);
+          float spray=texture2D(uScroll,stream).a + .38*texture2D(uScroll,stream*vec2(2.3,.7)).r-.23;
+          vec3 foam=mix(vec3(.24,.55,.63),vec3(.98,1.,1.),spray+max(.0,.4-.24*vPos.y));
+          gl_FragColor=vec4(distantAir(foam,vPos,dist),1.);
+          return;
+        }
+        if (vWinGlow < -1.5) {
+          vec2 flame=vec2(vPos.x+vPos.z,vPos.y-uTime*2.);
+          float fire=texture2D(uScroll,flame*vec2(2.2,.76)).a;
+          gl_FragColor=vec4(distantAir(vec3(1.,.16+.87*fire,.06),vPos,dist),1.);
           return;
         }
         bool timber = !isRock && vSprig.z == 0.0 && vWinGlow == 0.0 &&
@@ -334,7 +343,12 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         // Sculptural twilight light + subtle river bounce
         vec3 lightTone = mix(vec3(0.20, 0.32, 0.42), vec3(0.90, 0.96, 0.98), hemi * 0.36 + key * 0.64);
         vec3 waterBounce = vec3(0.05, 0.21, 0.24) * max(0.0, -n.y) * smoothstep(7.0, 0.0, vPos.y) * (isRock ? 0.36 : 0.88);
+        lightTone += lightCycle(vec3(.41,.31,.19),vec3(.42,.39,.32),vec3(.51,.23,.11),vec3(.16,.145,.155));
         color = color * lightTone + waterBounce * 0.53;
+        if (!isRock && vSprig.z==0. && dye.r>.68 && dye.g>.43 && dye.b<.39) {
+          float spec=pow(max(0.,dot(n,normalize(viewDir+vec3(-.35,.82,.45)))),18.);
+          color = color * (.76+.22*hemi) + vec3(.89,.68,.32) * (spec*.73+fresnel*.42);
+        }
         if (timber) {
           // Soft reflected river light rolls around the sides of the piles.
           float edge = 1.0 - max(0.0, dot(n, viewDir));
@@ -351,7 +365,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         }
 
         // Restrained catchlight edges on bridge arch stones & timber pilings + crisp arch soffit shadow
-        bool onBridge = abs(vPos.z + 6.0) < 2.2 && abs(vPos.x) < 9.5;
+        bool onBridge = abs(vPos.x + 29.) < 1.4 && abs(vPos.z-35.) < 7.6;
         if (onBridge && n.y < -0.15) {
           color *= 0.44;
         } else if (onBridge && isRock) {
@@ -396,7 +410,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
 
         bool glbWindowPaper = !isRock && vSprig.z == 0.0 && dye.r > 0.86 && dye.g > 0.68 &&
           dye.b > 0.36 && dye.b < 0.72 && abs(n.y) < 0.35;
-        bool glbLantern = !isRock && vSprig.z == 0.0 && dye.r > 0.85 && dye.g > 0.24 &&
+        bool glbLantern = vPos.z > -57. && !isRock && vSprig.z == 0.0 && dye.r > 0.85 && dye.g > 0.24 &&
           dye.g < 0.72 && dye.b < 0.38;
         if (!isRock && dye.r > 0.73 && dye.b > 0.51 && dye.r > 1.18 * dye.g && vPos.y < 0.23) {
           color = mix(color, dye, 0.43);
@@ -405,7 +419,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
           float pulse = 0.96 + 0.04 * sin(uTime * 4.1 + vPos.x * 1.7 + vPos.z);
           float wick = 1.0 - smoothstep(0.06, 0.59, abs(vSprig.y - 0.5));
           float ribs = 0.98 + 0.02 * sin(vSprig.y * 36.0);
-          color = mix(vec3(0.92, 0.53, 0.17), vec3(1.11, 0.99, 0.62), wick) * ribs * pulse;
+          color = mix(vec3(0.92, 0.53, 0.17), vec3(1.11, 0.99, 0.62), wick) * ribs * pulse * (.57+.63*lamp(vPos));
         } else if (vWinGlow > 0.5 || glbWindowPaper) {
           float horiz = abs(n.x) > 0.5 ? vPos.z : vPos.x;
           vec2 uv = vWinGlow > 0.5 ? vSprig.xy : vec2(horiz * 0.7, vPos.y * 0.74);
@@ -418,20 +432,12 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
           float pool = 1.0 - smoothstep(0.0, 0.79, length(pane - vec2(0.28 + 0.44 * bay, 0.24)));
           float intensity = smoothstep(0.29, 1.0, bay) * (0.24 + 0.76 * pool);
           vec3 paper = mix(vec3(0.12, 0.18, 0.22), vec3(0.25, 0.21, 0.17), bay);
-          paper += vec3(0.81, 0.46, 0.16) * intensity;
+          paper += vec3(0.81, 0.46, 0.16) * intensity * lamp(vPos);
           paper *= 0.98 - 0.25 * smoothstep(0.76, 1.0, pane.y);
           color = mix(vec3(0.125, 0.078, 0.058) + 0.09 * intensity, paper, glass);
         } else if (glbLantern) {
           float pulse = 0.96 + 0.04 * sin(uTime * 3.8 + vPos.x + vPos.z);
           color = mix(color, dye * vec3(1.3, 1.24, 1.03) * pulse, 0.75);
-        }
-
-        // Keep the recess below the kiosk. Tread shading is baked into the mesh.
-        if (isRock && vPos.z < -30.0 && vPos.z > -39.0 && vPos.x < -1.0) {
-          vec2 p = vPos.xz + vec2(5.4, 35.8);
-          vec2 local = abs(mat2(0.943, 0.333, -0.333, 0.943) * p);
-          float shade = (1.0 - smoothstep(1.58, 2.31, max(local.x, local.y))) * smoothstep(0.2, 1.62, vPos.y);
-          color *= 1.0 - 0.40 * shade;
         }
 
         // Damp stone and cedar pick up a thin glint at the waterline.
@@ -449,7 +455,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
           color = mix(color, vec3(0.06, 0.28, 0.33), submerge * 0.88);
         }
 
-        color = mix(color, vec3(0.235, 0.361, 0.43), 0.20 * smoothstep(16.0, 75.0, dist));
+        color = distantAir(color,vPos,dist);
         gl_FragColor = vec4(color + dither(), 1.0);
       }
     `,
@@ -499,9 +505,9 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
             vec2 dp = p - bl.xz;
             // Local coordinates aligned to exact blade cut: along = outward along blade, aft = push direction sternward!
             float along = dot(dp, ax);
-            // Sternward (+Z) perpendicular to blade axis
+            // Anchor shear to the current heading through both turns.
             vec2 pushDir = normalize(vec2(-ax.y * (b == 0 ? 1.0 : -1.0), ax.x * (b == 0 ? 1.0 : -1.0)));
-            if (pushDir.y < 0.0) pushDir = -pushDir;
+            if (dot(pushDir, uBoatAxis.yx) < 0.0) pushDir = -pushDir;
             float aft = dot(dp, pushDir);
 
             // (1) Translucent shallow-emerald bleed of the submerged lower half of the blade (along in [0..0.34m])
@@ -597,8 +603,8 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
       }
 
       float waveHeight(vec2 p) {
-        vec2 p1 = p * vec2(0.22, 0.42) + vec2(uTime * 0.018, -uTime * 0.045);
-        vec2 p2 = p * vec2(0.55, 0.95) + vec2(-uTime * 0.028, uTime * 0.034);
+        vec2 p1 = mat2(.22,.035,-.051,.42) * p + vec2(uTime * 0.018, -uTime * 0.045);
+        vec2 p2 = mat2(.53,-.15,.13,.89) * p + vec2(-uTime * 0.028, uTime * 0.034);
         float a = texture2D(uScroll, p1).a - 0.5;
         float b = texture2D(uScroll, p2).r - 0.5;
         float c = sin(p.y * 3.1 + p.x * 1.1 - uTime * 1.6) * 0.14;
@@ -618,7 +624,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         // Boat-relative coordinates for hull contact shadow & V-shaped bow wave
         vec2 rel = p - uBoatPos.xz;
         float ch = uBoatAxis.x, sh = uBoatAxis.y;
-        vec2 local = vec2(rel.x * ch + rel.y * sh, -rel.x * sh + rel.y * ch);
+        vec2 local = vec2(rel.x * ch - rel.y * sh, rel.x * sh + rel.y * ch);
         float hullMask = length(local * vec2(1.18, 0.42));
         float hullShade = 0.52 + 0.48 * smoothstep(0.54, 1.38, hullMask);
 
@@ -629,8 +635,10 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
           float vWave = exp(-spread * spread * 6.0) * smoothstep(0.0, 0.85, behindBow) * (1.0 - smoothstep(4.0, 12.5, behindBow));
           float ridges = smoothstep(0.42, 0.96, cos(spread * 16.0 - uTime * 4.2 + w * 3.5));
           float breakNoise = texture2D(uScroll, p * 0.9 + vec2(0.0, uTime * 0.22)).r;
-          wakeFoam += vWave * (0.22 + 0.78 * ridges) * smoothstep(0.36, 0.80, breakNoise) * (0.42 + 0.58 * uBoatSpeed);
-          wx += sign(local.x) * vWave * 0.07;
+          wakeFoam += vWave * (.42 + .68 * ridges) * (.43+.76*smoothstep(.21,.71,breakNoise)) * uBoatSpeed;
+          float stern = smoothstep(1.9,3.6,local.y)*(1.-smoothstep(3.,9.,local.y));
+          wakeFoam += stern * exp(-local.x*local.x*1.3) * smoothstep(.32,.78,breakNoise) * uBoatSpeed;
+          wx += sign(local.x) * vWave * 0.11 * uBoatSpeed;
         }
         float hullLap = smoothstep(0.76, 0.96, hullMask) * (1.0 - smoothstep(1.04, 2.15, hullMask))
           * smoothstep(0.60, 0.96, sin(hullMask * 20.0 - uTime * 3.2 + w * 2.8));
@@ -663,11 +671,13 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
 
         float ndv = clamp(viewDir.y + w * 0.06, 0.03, 1.0);
         float fresnel = clamp(0.18 + 0.74 * pow(1.0 - ndv, 2.25), 0.18, 0.88);
+        waterBody *= lightCycle(vec3(1.44,1.1,1.),vec3(1.05,1.22,1.2),vec3(1.5,.94,.86),vec3(.73,.68,.78));
         vec3 color = mix(waterBody, reflected, fresnel);
+        color += air() * smoothstep(.12,.37,w+wx*.5)*.14*(1.-uLift);
 
         // Principle 1: Deep, smooth arch shadow on water merging with the bridge soffit above
-        float archZ = 1.0 - smoothstep(0.9, 5.2, abs(p.y + 6.0));
-        float archX = 1.0 - smoothstep(3.5, 11.5, abs(p.x));
+        float archZ = 1.0 - smoothstep(0.9, 5.2, abs(p.x + 29.0));
+        float archX = 1.0 - smoothstep(3.5, 11.5, abs(p.y-35.));
         float archBand = archZ * (0.45 + 0.55 * archX);
         color *= 1.0 - 0.50 * archBand;
         color *= hullShade;
@@ -678,7 +688,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         float bowDist2 = dot(uBowLamp - vPos, uBowLamp - vPos);
         vec3 bowHalf = normalize(bowDir + viewDir);
         float bowGlint = pow(max(0.0, dot(waterN, bowHalf)), 32.0) / (0.65 + 0.35 * bowDist2);
-        color += vec3(1.0, 0.72, 0.30) * bowGlint * 1.15;
+        color += vec3(1.0, 0.72, 0.30) * bowGlint * (.72+.72*lamp(vPos));
 
         vec2 viewHoriz = normalize(toEye.xz);
         float ribbonMask = smoothstep(-0.06, 0.24, w + wx * 1.2);
@@ -688,9 +698,9 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
           vec2 toL = lp.xz - p;
           float d2 = dot(toL, toL);
           float align = max(0.0, dot(normalize(toL), -viewHoriz));
-          float ribbon = pow(align, 28.0) * exp(-sqrt(d2) * 0.040) * ribbonMask;
+          float ribbon = pow(align, 28.0) * exp(-sqrt(d2) * 0.080) * ribbonMask * (1.-uLift);
           float pool = exp(-d2 * 0.060) * poolMask;
-          color += vec3(1.0, 0.74, 0.32) * (ribbon * 0.72 + pool * 0.20);
+          color += vec3(1.0, 0.74, 0.32) * (ribbon * 0.72 + pool * 0.20)*lamp(lp);
         }
 
         // Underwater submerged blade shallow-teal silhouette (water visibly eats & cyan-tints the submerged lower half!)
@@ -707,13 +717,20 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         color = mix(color, meniscusCol, clamp(meniscus * 0.72, 0.0, 0.72));
 
         // Directional broken micro-spray flecks (softly capped <= 0.56, never solid white circle!)
-        float foam = clamp(wakeFoam * 0.28 + oarSpray * 0.62, 0.0, 0.56);
+        float foam = clamp(wakeFoam * 0.67 + oarSpray * 0.62, 0.0, 0.56);
         vec3 foamTint = mix(vec3(0.58, 0.80, 0.80), vec3(0.86, 0.78, 0.60), clamp(1.0 / (0.85 + 0.22 * bowDist2), 0.0, 0.52));
         color = mix(color, foamTint, foam);
 
         float moonSpark = smoothstep(0.24, 0.42, w + wz * 0.6) * smoothstep(5.0, 32.0, dist) * (1.0 - archBand * 0.8);
         color += vec3(0.45, 0.72, 0.78) * moonSpark * 0.14;
 
+        // Match the disk in the sky. Break the path of moonlight with
+        // the same surface slopes that move the reflected silhouettes.
+        vec3 reflection=reflect(-viewDir,normalize(vec3(wx*.72,1.,wz*.61)));
+        vec3 lunar=normalize(vec3(-.093,.312,-1.));
+        vec3 delta=(reflection-lunar)*vec3(1.,.46,1.);
+        float moon=exp(-dot(delta,delta)*183.)*smoothstep(2.28,2.96,uHour);
+        color+=vec3(.74,.93,1.18)*moon*(.82+1.2*w);
         color = distantAir(color, vPos, dist);
         gl_FragColor = vec4(color + dither(), 1.0);
       }
@@ -731,8 +748,9 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
       void main() {
         vec3 p = position;
         vDir = normalize(p);
-        vec3 worldPos = cameraPosition + p;
-        worldPos.y *= uReflection;
+        // Reflect the sky direction about the eye, not the height of
+        // the entire sphere. The latter clips the portrait crane shot.
+        vec3 worldPos = cameraPosition + vec3(p.x,p.y*uReflection,p.z);
         gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
       }
     `,
@@ -741,10 +759,9 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
       void main() {
         vec3 d = normalize(vDir);
         float y = clamp(d.y, -0.1, 1.0);
-        vec3 zenith = vec3(0.062, 0.126, 0.224);
-        vec3 midSky = vec3(0.148, 0.278, 0.398);
-        // Luminous twilight cyan-blue horizon glow band cleanly separating layered mountain ridges, bridge & pavilion eaves!
-        vec3 horizon = vec3(0.39, 0.554, 0.622);
+        vec3 zenith = lightCycle(vec3(.33,.6,.72),vec3(.12,.52,.7),vec3(.35,.35,.54),vec3(.06,.10,.22));
+        vec3 midSky = lightCycle(vec3(.69,.81,.85),vec3(.43,.77,.86),vec3(.93,.47,.29),vec3(.10,.23,.41));
+        vec3 horizon = air();
         vec3 sky = mix(horizon, midSky, smoothstep(0.005, 0.31, y));
         sky = mix(sky, zenith, smoothstep(0.19, 0.76, y));
 
@@ -759,17 +776,17 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         vec3 cloudCol = mix(vec3(0.24, 0.36, 0.46), vec3(0.48, 0.44, 0.44), glowBand);
         sky = mix(sky, cloudCol, cloud * 0.34);
 
-        vec3 moonDir = normalize(vec3(-0.34, 0.46, -0.82));
+        vec3 moonDir = normalize(lightCycle(vec3(.93,.24,-.19),vec3(.24,.87,-.82),vec3(-.91,.24,-.34),vec3(-.093,.312,-1.)));
         float mDist = length(d - moonDir);
-        sky += vec3(0.62, 0.80, 0.88) * (0.16 * exp(-mDist * 7.0) + 0.06 * exp(-mDist * 2.4));
-        float disk = 1.0 - smoothstep(0.024, 0.027, mDist);
+        sky += vec3(0.62, 0.80, 0.88) * (0.38 * exp(-mDist * 10.0) + 0.06 * exp(-mDist * 2.4));
+        float disk = 1.0 - smoothstep(0.027, 0.030, mDist);
         sky = mix(sky, vec3(0.96, 0.96, 0.88), disk * 0.92);
 
-        if (y > 0.22) {
+        if (y > 0.22 && uHour>2.) {
           vec2 sf = d.xz / (y + 0.15) * 42.0;
           float st = hash21(floor(sf));
           float pt = 1.0 - smoothstep(0.04, 0.16, length(fract(sf) - 0.5));
-          sky += vec3(0.85, 0.92, 1.0) * step(0.992, st) * pt * smoothstep(0.22, 0.52, y) * 0.55;
+          sky += vec3(0.85, 0.92, 1.0) * step(0.992, st) * pt * smoothstep(0.22, 0.52, y) * (uHour-2.) * 0.55;
         }
 
         gl_FragColor = vec4(sky + dither(), 1.0);
@@ -806,7 +823,7 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
       }
     `,
     fragmentShader: /* glsl */`
-      uniform float uTime;
+      uniform float uTime, uHour;
       varying vec2 vUv;
       varying float vPhase;
       void main() {
@@ -816,12 +833,12 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
         float aura = (1.0 - r) * (1.0 - r);
         float flick = 0.92 + 0.08 * sin(uTime * 3.6 + vPhase);
         vec3 col = mix(vec3(1.0, 0.36, 0.09), vec3(1.0, 0.62, 0.24), core);
-        gl_FragColor = vec4(col, (core * 0.46 + aura * 0.21) * flick);
+        gl_FragColor = vec4(col, (core * 0.46 + aura * 0.21) * flick * (.27+.84*smoothstep(1.3,2.4,uHour)));
       }
     `,
   });
 
-  // 6) Sparse warm golden lantern fireflies ONLY near harbor lanterns
+  // 6) Lantern motes and spray where the two falls strike the pool.
   const moteMat = new ShaderMaterial({
     uniforms: shared,
     transparent: true,
@@ -829,10 +846,23 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
     blending: AdditiveBlending,
     vertexShader: /* glsl */`
       uniform float uTime, uReflection;
+      uniform vec2 uResolution;
       attribute float aPhase;
-      varying float vAlpha;
+      varying float vAlpha, vSpray;
       void main() {
         vec3 p = position;
+        vSpray=step(aPhase,-.1);
+        if(vSpray>.5){
+          float age=fract(.65*uTime+aPhase);
+          p.x+=sin(47.*aPhase)*age*1.8;
+          p.y+=age*(1.2+.64*sin(36.*aPhase));
+          p.z+=age*1.35;
+          vec4 eye=viewMatrix*vec4(p,1.);
+          gl_Position=projectionMatrix*eye;
+          gl_PointSize=clamp(projectionMatrix[1][1]*uResolution.y*.61*(1.+age)/max(1.,-eye.z),3.,110.);
+          vAlpha=.135*sin(age*3.14159);
+          return;
+        }
         p.x += sin(uTime * 0.45 + aPhase * 6.28) * 0.85;
         p.y += sin(uTime * 0.62 + aPhase * 9.1) * 0.35;
         p.z += cos(uTime * 0.38 + aPhase * 5.4) * 0.75;
@@ -844,12 +874,12 @@ export function createBoatMaterials({scrollTex, woodTex, mirrorTex, foliageTex})
       }
     `,
     fragmentShader: /* glsl */`
-      varying float vAlpha;
+      varying float vAlpha, vSpray;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
         if (d > 1.0) discard;
         float g = (1.0 - d) * (1.0 - d);
-        gl_FragColor = vec4(1.0, 0.80, 0.42, g * vAlpha * 0.62);
+        gl_FragColor = vec4(mix(vec3(1.,.8,.42),vec3(.71,.91,1.),vSpray),g*vAlpha*.62);
       }
     `,
   });

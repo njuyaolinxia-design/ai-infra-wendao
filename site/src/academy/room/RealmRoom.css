@@ -82,3 +82,30 @@
   .rr-input b{width:100%}
   .rr-input button{flex:auto;padding-inline:9px}
 }
+
+/* A small frontispiece keeps the active exercise above its sticky controls. */
+.rr-room .rr-header h1{gap:14px;color:var(--sea);display:flex;text-align:left}
+.rr-room .rr-header h1 b{display:grid;place-items:center;font-size:.78em;width:1.65em;height:1.65em;
+  border-radius:4px;color:#fff5db;background:#a53b1c;box-shadow:inset 0 0 0 2px #a53b1c,inset 0 0 0 3px #ffe0bd}
+.rr-room .rr-header h1 span{font:inherit;letter-spacing:.1em;padding:0;border:0;color:inherit}
+.rr-header em{display:block;font:550 15px/1.5 var(--ifm-font-family-base);color:var(--red);letter-spacing:.05em}
+.rr-header img,.rr-header i{width:144px;height:80px;object-fit:cover;border-radius:3px}
+.rr-header i{background:linear-gradient(145deg,var(--wash),var(--paper));color:var(--jade);text-align:center;
+  font:600 38px/80px var(--serif);border-block:1px solid var(--gold)}
+.rr-room .rr-steps{border-top-color:var(--gold)}
+.rr-room .rr-steps [aria-current]::after{background:var(--red)}
+.rr-room .rr-steps [aria-current]>span{background:#a53b1c;border-color:#a53b1c}
+.rr-room .rr-page,.rr-room .vo-lab,.rr-room .wd-arena{box-shadow:none;border-radius:3px;border-color:var(--line)}
+.rr-room .rr-page h2,.rr-room .vo-lab h3{color:var(--sea)}
+.rr-room .rr-console :is(pre,code,output){background:transparent;color:#fff8e8}
+.rr-room :is(.wd-btn,.rr-input button)[aria-pressed=true],
+.rr-room :is(.wd-btn,.rr-input button)[aria-pressed=true]:not(:disabled):hover,
+.rr-room :is(.wd-btn,.rr-input button)[aria-pressed=true]:focus-visible{
+  color:#fffdf0;background:#184b41;border-color:var(--gold);box-shadow:inset 0 0 0 1px #e7c27b
+}
+@media(max-width:830px){
+  .rr-room .rr-header h1{width:100%;gap:10px}
+  .rr-header img,.rr-header i{margin-left:auto;width:min(38%,122px);height:62px;line-height:62px}
+}
+.rr-room .vo-lab button[aria-pressed=true]:not(:disabled):hover,
+.rr-room .vo-lab button[aria-pressed=true]:focus-visible{color:var(--jade);background:var(--wash);border-color:var(--jade)}

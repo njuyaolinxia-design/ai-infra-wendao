@@ -1,9 +1,8 @@
 import {
   Box3, BufferAttribute, BufferGeometry, CatmullRomCurve3, Frustum, Group, InstancedMesh,
-  Matrix4, Mesh, Object3D, PlaneGeometry, Points, Vector3,
+  Matrix4, Mesh, PlaneGeometry, Points, Vector3,
 } from 'three';
-import {dressCrown} from '../riverFoliage.js';
-import {weatherStone} from '../riverSurface.js';
+import {landmarkRegistry,dressLandmark} from './landmarkRegistry.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -16,17 +15,6 @@ function makeRng(seed) {
   };
 }
 
-export function riverCenterX(z) {
-  const u = z + 6.0;
-  return Math.sin(u * 0.052) * 1.35 + Math.sin(u * 0.023) * 0.45;
-}
-
-export function riverHeading(z) {
-  const dz = 0.25;
-  const dx = riverCenterX(z - dz) - riverCenterX(z + dz);
-  return Math.atan2(-dx, 2 * dz);
-}
-
 // Indexed geometry builder supporting smooth-shaded organic rocks, painterly
 // alpha-cutout foliage sprigs (using foliageAtlas!), architectural timber & glowing windows.
 function stageBuilder() {
@@ -34,8 +22,8 @@ function stageBuilder() {
   const col = [];
   const stone = [];
   const sprig = [];
-  // Existing scalar channel: lantern (-1), unlit (0), laid stone (0.25)
-  // or a positive integer identifying a bank of paper windows.
+  // The shader uses this channel for falls (-3), flame (-2), lamps (-1),
+  // unlit (0), laid stone (.25) and numbered banks of paper windows.
   const win = [];
   const indices = [];
   const blocks = [];
@@ -74,21 +62,6 @@ function stageBuilder() {
     const i1 = addVert(b, rgb, isStone, uv?.[1] ?? [0, 0, 0], glow);
     const i2 = addVert(c, rgb, isStone, uv?.[2] ?? [0, 0, 0], glow);
     const i3 = addVert(d, rgb, isStone, uv?.[3] ?? [0, 0, 0], glow);
-    indices.push(i0, i1, i2, i0, i2, i3);
-  }
-  // Bake the fixed tread wash into the four existing vertices. The riser
-  // shades the back edge, and only the right lamp warms the exposed lip.
-  function tread(a, b, c, d, hex, lampX, lampZ) {
-    const base = hexRgb(hex);
-    const corner = (p, rear) => {
-      const r2 = (p[0] - lampX) ** 2 + (p[2] - lampZ) ** 2;
-      const warmth = 1 / (1 + 1.6 * r2);
-      const light = rear ? 0.68 : 0.90;
-      const color = base.map((v, i) => Math.min(255, v * light + [58, 32, 10][i] * light * warmth));
-      return addVert(p, color, true, [0, 0, 0], 0);
-    };
-    const i0 = corner(a, true), i1 = corner(b, true);
-    const i2 = corner(c, false), i3 = corner(d, false);
     indices.push(i0, i1, i2, i0, i2, i3);
   }
   function box(cx, cy, cz, w, h, d, hex, rotY = 0, isStone = false, glow = 0) {
@@ -213,19 +186,6 @@ function stageBuilder() {
     }
   }
 
-  // Smaller stones share the main shore mesh.
-  function rubbleCluster(rng, cx, cy, cz, spread, count, scale = 1.0) {
-    const tones = [0x8c938f, 0x7b8483, 0x999e98, 0x6f7a7c];
-    for (let i = 0; i < count; i++) {
-      const a = rng() * TAU;
-      const dist = (0.2 + rng() * 0.8) * spread;
-      const sx = (0.20 + rng() * 0.36) * scale;
-      const sy = (0.14 + rng() * 0.24) * scale;
-      const sz = (0.22 + rng() * 0.34) * scale;
-      boulder(rng, cx + Math.cos(a) * dist, cy + (rng() - 0.35) * 0.12, cz + Math.sin(a) * dist,
-        sx, sy, sz, tones[i % tones.length], 4, 10);
-    }
-  }
   // Pine sprays share the atlas already used by the bank trees.
   function leafCrown(rng, cx, cy, cz, rx, ry, rz, count = 18, tintHex = 0xdbe6c8) {
     const rgb = hexRgb(tintHex);
@@ -320,19 +280,10 @@ function stageBuilder() {
     geo.computeBoundingSphere();
     return geo;
   }
-  return {tri, quad, tread, box, tube, limb, boulder, rubbleCluster, leafCrown, grassTuft, addLantern, endBlock, blocks, finish};
+  return {tri, quad, box, tube, limb, boulder, leafCrown, grassTuft, addLantern, endBlock, blocks, finish};
 }
 
 // One continuous pile with a cut end, rope turns and no detached rings.
-function piling(b, x, z, height, lean, radius = 0.1) {
-  const at = y => [x + lean * y, y, z];
-  b.tube(at(-0.4), at(height), radius * 1.18, radius, 0x86614a, 8);
-  b.tube(at(height - 0.015), at(height + 0.012), radius, 0, 0xae926d, 8);
-  for (const off of [0.09, 0.126, 0.162]) {
-    b.tube(at(height - off), at(height - off + 0.031), radius * 1.12, radius * 1.09, 0xc0a071, 7);
-  }
-}
-
 function addWatersideHall(b, halos, cx, baseY, cz, width, depth, floors, rotY) {
   const ca = Math.cos(rotY), sa = Math.sin(rotY);
   const toWorld = (lx, ly, lz) => [cx + lx * ca - lz * sa, baseY + ly, cz + lx * sa + lz * ca];
@@ -440,22 +391,22 @@ function shoreVisibility(bank, blocks) {
   const projection = new Matrix4();
   const flipY = new Matrix4().makeScale(1, -1, 1);
   const frustum = new Frustum();
-  const fixed = [], batches = [];
+  const fixed = new Map();
   const spans = blocks.map(() => ({start: 0, count: 0, materialIndex: 0}));
   bank.frustumCulled = false;
 
-  function track(mesh, transforms) {
+  function track(mesh) {
     const geo = mesh.geometry;
     if (!geo.boundingBox) geo.computeBoundingBox();
     mesh.frustumCulled = false;
-    if (!transforms) {
-      mesh.updateMatrix();
-      fixed.push({mesh, box: geo.boundingBox.clone().applyMatrix4(mesh.matrix).expandByScalar(0.06)});
-      return;
+    mesh.updateMatrix();
+    const box=geo.boundingBox.clone();
+    for(const part of mesh.children){
+      part.geometry.computeBoundingBox();
+      part.updateMatrix();
+      box.union(part.geometry.boundingBox.clone().applyMatrix4(part.matrix));
     }
-    // Wind in the instance shader is applied after scaling (up to 0.05 m).
-    const boxes = transforms.map(m => geo.boundingBox.clone().applyMatrix4(m).expandByScalar(0.10));
-    batches.push({mesh, boxes, transforms, order: transforms.map((_, i) => i)});
+    fixed.set(mesh.name,{mesh, box:box.applyMatrix4(mesh.matrix).expandByScalar(.1)});
   }
 
   function select(camera, reflected) {
@@ -476,547 +427,134 @@ function shoreVisibility(bank, blocks) {
     }
     groups.length = n;
     bank.visible = n !== 0;
-    for (const {mesh, box} of fixed) mesh.visible = frustum.intersectsBox(box);
-    for (const {mesh, boxes, transforms, order} of batches) {
-      let count = 0, changed = false;
-      for (let i = 0; i < boxes.length; i++) {
-        if (!frustum.intersectsBox(boxes[i])) continue;
-        if (order[count] !== i) {
-          mesh.setMatrixAt(count, transforms[i]);
-          order[count] = i;
-          changed = true;
-        }
-        count++;
-      }
-      mesh.visible = count > 0;
-      mesh.count = count;
-      if (changed) mesh.instanceMatrix.needsUpdate = true;
-    }
+    for (const {mesh, box} of fixed.values()) mesh.visible = frustum.intersectsBox(box);
   }
   return {track, select};
 }
 
-export function buildBoatStage(scene, worldMat, haloMat, moteMat, compact) {
-  const rng = makeRng(20261228);
-  const b = stageBuilder();
-  const halos = [];
-  const staticGroup = new Group();
-  const upgradesGroup = new Group();
-  const glbAnchors = [];
-
-  // =========================================================================
-  // 1. FOREGROUND OCCLUSION & REVEAL (z = +16 .. -6)
-  // =========================================================================
-  const rightPilings = [
-    [4.45, 11.4, 1.35], [4.95, 10.6, 1.05], [4.62, 9.7, 1.52],
-    [4.18, 5.2, 1.18], [4.55, 4.4, 0.92],
-  ];
-  for (const [px, pz, ph] of rightPilings) {
-    piling(b, px, pz, ph, (rng() - 0.5) * 0.08, 0.09 + 0.016 * rng());
+// Use the same mesh and independent clipping masks for the hills and their
+// reflections. Overlapping rings keep a valley in view through both turns.
+function hills(compact) {
+  const b=stageBuilder(),rng=makeRng(117);
+  for(let layer=0;layer<3;layer++){
+    const count=compact?48:72;
+    for(let i=0;i<count;i++){
+      const a=i*TAU/count+layer*.19;
+      const r=84+layer*42+rng()*10+Math.sin(6*a)*7;
+      const h=(9+layer*13)*(.3+rng()*.72+.24*Math.cos(7*a));
+      const x=Math.cos(a)*r,z=Math.sin(a)*r;
+      const size=10+layer*6;
+      b.boulder(rng,x,0,z,size,h,size*.8,[0x526f61,0x41646a,0x567280][layer],6,12);
+      if(!layer){
+        b.boulder(rng,x*.92,0,z*.92,6,h*.6,6,0x526754,4,9);
+        for(let k=0;k<4;k++)b.leafCrown(rng,x*.88+k,h*.25,z*.88,4,3,4,8);
+      }
+      if(i%4===3)b.endBlock();
+    }
   }
-  // The lamp sits on a short arm on the channel side of the last post.
-  b.box(4.46, 1.50, 9.7, 0.50, 0.06, 0.07, 0x946847);
-  b.tube([4.56, 1.28, 9.7], [4.37, 1.5, 9.7], 0.022, 0.024, 0x8d663e, 5);
-  b.addLantern(halos, 4.26, 1.49, 9.70, 0.86);
+  return b;
+}
 
-  // An old water pine comes out of a split in the bank. Keep a light gap
-  // between the lower needles and the bridge rail.
-  const barkHex = 0x805c43;
-  const twigHex = 0x725642;
-  b.limb([[7.5, 0.0, 8.8], [7.0, 1.1, 8.6], [6.98, 1.82, 8.4],
-    [6.02, 2.62, 8.0], [5.7, 3.2, 7.6], [4.75, 3.49, 7.45], [3.94, 3.38, 7.6]],
-    [0.24, 0.17, 0.13, 0.091, 0.069, 0.034, 0.009], barkHex, 16, 7);
-  b.limb([[6.99, 1.78, 8.44], [6.3, 1.97, 8.8], [5.74, 2.45, 8.9], [5.11, 2.52, 9.2]],
-    [0.088, 0.059, 0.032, 0.008], barkHex, 9, 5);
-  b.limb([[6.0, 2.6, 8.0], [6.45, 3.14, 7.75], [6.34, 3.7, 7.7]], [0.064, 0.038, 0.01], twigHex, 6, 5);
-  b.limb([[5.75, 3.13, 7.64], [4.96, 3.04, 7.32], [4.47, 3.26, 7.25], [3.42, 3.15, 7.04]],
-    [0.055, 0.035, 0.02, 0.006], twigHex, 7, 5);
-  b.limb([[4.86, 3.46, 7.46], [4.39, 3.95, 7.64], [3.98, 4.1, 7.83]], [0.029, 0.019, 0.007], twigHex, 5, 5);
-  b.leafCrown(rng, 6.03, 3.67, 7.68, 1.17, 0.58, 0.78, 14, 0xadd4bc);
-  b.leafCrown(rng, 4.32, 3.99, 7.86, 1.16, 0.51, 0.72, 18, 0xc7e0ce);
-  b.leafCrown(rng, 3.87, 3.32, 7.25, 0.93, 0.33, 0.72, 17, 0xbfd9ca);
-  b.leafCrown(rng, 5.59, 2.59, 9.08, 0.97, 0.38, 0.6, 10, 0x99b8aa);
-
-  b.endBlock();
-  // Left-bank foreground pilings, chiseled limestone boulders, shore rubble & tapering pine branch
-  b.boulder(rng, -6.24, 0.12, 4.4, 1.67, 1.85, 1.65, 0x7c8984, 7, 14);
-  const bank = makeRng(411);
-  b.boulder(bank, -5.12, 0.12, 4.74, 1.06, 1.21, 1.48, 0x829288, 5, 9);
-  b.boulder(bank, -4.27, 0.06, 4.62, 0.75, 0.52, 1.26, 0x899390);
-  b.boulder(bank, -6.32, 0.1, 5.86, 1.32, 0.64, 0.84, 0x96a196, 4, 9);
-  b.rubbleCluster(bank, -4.7, 0.05, 5.82, 1.02, 10, 0.79);
-  b.rubbleCluster(bank, -3.92, 0.02, 4.34, 0.89, 6, 0.55);
-  b.endBlock();
-  for (const [x, y, z, w] of [
-    [-6.5, 1.57, 4.78, 1.02], [-5.6, 1.13, 5.2, 0.76], [-4.65, 0.45, 5.2, 0.45],
-    [-4.64, 0.56, 3.46, 0.7], [6.38, 0.65, 9.1, 0.84], [5.5, 0.31, 9.2, 0.52],
-  ]) {
-    b.leafCrown(bank, x, y, z, w, w * 0.47, w * 0.7, 9, 0xd4e3b6);
-    b.grassTuft(bank, x - 0.12, y - 0.09, z + w * 0.6, w + 0.26, 8);
+export function buildBoatStage(scene,worldMat,haloMat,moteMat,compact,registry=landmarkRegistry,initial={}) {
+  const group=new Group(), animations=new Map(), lights=new Map();
+  const terrain=hills(compact);
+  const bank=new Mesh(terrain.finish(),[worldMat]);
+  const visibility=shoreVisibility(bank,terrain.blocks);
+  group.add(bank);
+  const glow=new InstancedMesh(new PlaneGeometry(),haloMat,128);
+  const matrix=new Matrix4();
+  glow.frustumCulled=false;
+  const sparks=new BufferGeometry(), motes=new Points(sparks,moteMat);
+  const positions=new BufferAttribute(new Float32Array(128*3),3);
+  const phases=new BufferAttribute(new Float32Array(128),1);
+  sparks.setAttribute('position',positions);
+  sparks.setAttribute('aPhase',phases);
+  motes.frustumCulled=false;
+  function refreshLights(){
+    const rng=makeRng(132);
+    let i=0;
+    for(const list of lights.values())for(const [x,y,z,size] of list){
+      glow.setMatrixAt(i,matrix.makeScale(size,size,size).setPosition(x,y,z));
+      phases.setX(i,rng());
+      positions.setXYZ(i++,x+rng()-.5,y-rng(),z+rng());
+    }
+    glow.count=i;
+    // Reuse the particle pass. Negative phases are soft impact spray,
+    // centred at the two foot pools rather than the middle of the boat.
+    const peak=group.getObjectByName('peak');
+    if(peak)for(let j=0;j<58 && i<128;j++){
+      const x=(j%2===0?-1.54:1.41)+(rng()-.5)*2.2;
+      const foot=new Vector3(x,.05+rng()*.53,6.8+rng()*1.2).applyMatrix4(peak.matrix);
+      phases.setX(i,-1-rng());
+      positions.setXYZ(i++,foot.x,foot.y,foot.z);
+    }
+    sparks.setDrawRange(0,i);
+    glow.instanceMatrix.needsUpdate=phases.needsUpdate=positions.needsUpdate=true;
   }
-  b.boulder(rng, -4.6, 0.04, 2.4, 1.20, 0.65, 1.30, 0x929995, 6, 12);
-  b.rubbleCluster(rng, -4.6, 0.02, 3.5, 1.4, 6, 1.0);
-  b.rubbleCluster(rng, 5.2, 0.04, 9.6, 1.8, 7, 1.1);
-  b.grassTuft(rng, -4.8, 0.42, 2.8, 0.95, 10);
-  b.grassTuft(rng, 5.6, 0.48, 8.8, 0.95, 10);
-  b.endBlock();
-  b.tube([-4.2, -0.5, 1.8], [-4.15, 1.15, 1.85], 0.10, 0.085, 0x523c30, 7);
-  b.limb([[-7.22, 0.11, 2.74], [-6.88, 1.43, 2.44], [-6.34, 1.75, 2.62],
-    [-6.12, 2.28, 2.36], [-5.54, 2.55, 2.14], [-4.84, 2.47, 1.92], [-4.0, 2.67, 1.65]],
-    [0.2, 0.14, 0.11, 0.073, 0.046, 0.033, 0.008], barkHex, 15, 7);
-  b.limb([[-6.34, 1.75, 2.62], [-5.74, 1.76, 2.96], [-5.34, 2.05, 3.28]],
-    [0.05, 0.036, 0.012], twigHex, 6, 5);
-  b.limb([[-5.55, 2.55, 2.14], [-5.38, 3.12, 2.02], [-4.55, 3.35, 1.68]],
-    [0.044, 0.028, 0.01], twigHex, 6, 5);
-  b.leafCrown(bank, -5.36, 2.04, 3.28, 0.86, 0.38, 0.67, 10, 0xb4d1ad);
-  b.leafCrown(rng, -4.95, 3.28, 1.85, 1.27, 0.52, 0.84, 13, 0xabbfae);
-  b.leafCrown(rng, -4.21, 2.68, 1.68, 1.03, 0.39, 0.7, 14, 0xc3dbcb);
-
-  // Varied angular channel limestone outcrops leading toward bridge (broken silhouette heights, no repeated pointy cones!)
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 8; i++) {
-      // The nearest pair leaves the opening view before the rest of the bank.
-      if (i === 0 || i === 2 || i === 5) b.endBlock();
-      const rz = 17 - i * 4.4 + (rng() - 0.5) * 1.2;
-      const rx = riverCenterX(rz) + side * (8.1 + rng() * 2.2);
-      const isLowShelf = i % 3 === 1;
-      const rRx = (isLowShelf ? 2.6 : 2.1) + rng() * 1.0;
-      const rRy = (isLowShelf ? 1.05 : 1.55) + rng() * 1.1;
-      const rRz = 2.3 + rng() * 1.0;
-      b.boulder(rng, rx, 0.25, rz, rRx, rRy, rRz, i % 2 ? 0x828c8b : 0x8e9692, 6, 12);
-      if (i % 2 === 0 && Math.abs(rz + 6) > 4.0) {
-        b.rubbleCluster(rng, rx - side * 1.8, 0.02, rz + 0.6, 1.1, 4, 0.9);
+  function mountIsland(id,models){
+    const {x,z,yaw,mount}=registry[id];
+    const b=stageBuilder(), lamps=[], parts=[], updates=[];
+    function moving(position,update){
+      const builder=stageBuilder();
+      parts.push({builder,position,update});
+      return builder;
+    }
+    const ctx={b,lamps,moving,compact,hall:addWatersideHall,rng:makeRng(351+x)};
+    const carved=models[id];
+    const geometry=carved || mount(ctx) || b.finish();
+    const island=new Mesh(geometry,worldMat);
+    island.name=id;
+    island.position.set(x,0,z);
+    island.rotation.y=yaw;
+    if(carved){
+      if(registry[id].scale)island.scale.set(...registry[id].scale);
+      dressLandmark(id,ctx);
+      const detail=b.finish();
+      if(detail.index.count)island.add(new Mesh(detail,worldMat));
+      if(id==='mill' && models.wheel_rotor){
+        const wheel=new Mesh(models.wheel_rotor,worldMat);
+        wheel.position.set(-.504,2.86,3.089);
+        island.add(wheel);
+        updates.push(t=>wheel.rotation.set(0,.391,-t*.63,'YXZ'));
       }
     }
-  }
-
-  b.endBlock();
-  // Bridge lanterns & instant lightweight arch placeholder
-  b.addLantern(halos, -4.05, 5.15, -4.35, 1.15);
-  b.addLantern(halos, 4.05, 5.15, -4.35, 1.15);
-  const bridgePlaceholder = stageBuilder();
-  for (let i = 0; i < 18; i++) {
-    const a0 = Math.PI * (i / 18 - 0.5), a1 = Math.PI * ((i + 1) / 18 - 0.5);
-    const x0 = 7.7 * Math.sin(a0), y0 = 4.95 * Math.cos(a0) - 0.45;
-    const x1 = 7.7 * Math.sin(a1), y1 = 4.95 * Math.cos(a1) - 0.45;
-    const d0 = 5.28 - 3.75 * (x0 / 11) ** 2, d1 = 5.28 - 3.75 * (x1 / 11) ** 2;
-    bridgePlaceholder.quad([x0, y0, -7.0], [x1, y1, -7.0], [x1, y1, -5.0], [x0, y0, -5.0], 0x6c726d, true);
-    for (const sz of [-7.0, -5.0]) {
-      bridgePlaceholder.quad([x0, y0, sz], [x1, y1, sz], [x1, d1, sz], [x0, d0, sz], 0xb4b19f, true);
+    for(const {builder,position,update} of parts){
+      const part=new Mesh(builder.finish(),worldMat);
+      part.position.set(...position);
+      island.add(part);
+      updates.push(t=>update(part,t));
     }
+    for(const part of island.children)part.frustumCulled=false;
+    const old=group.getObjectByName(id);
+    old?.removeFromParent();
+    old?.traverse(child=>child.geometry.dispose());
+    group.add(island);
+    visibility.track(island);
+    animations.set(id,updates);
+    lights.set(id,lamps.map(([lx,y,lz,size])=>{
+      const p=new Vector3(lx,y,lz).applyMatrix4(island.matrix);
+      return [p.x,p.y,p.z,size];
+    }));
   }
-  const bridgeProxyMesh = new Mesh(bridgePlaceholder.finish(), worldMat);
-  upgradesGroup.add(bridgeProxyMesh);
-  glbAnchors.push({name: 'Bridge', pos: [0, 0, -6], scale: 1.0, rotY: 0, proxy: bridgeProxyMesh});
-
-  // =========================================================================
-  // 2. Landing and waterside garden at 问津渡
-  // =========================================================================
-  b.endBlock();
-  const promX = -5.4, promZ = -35.8;
-  b.boulder(rng, promX - 0.42, 0.32, promZ - 0.1, 3.6, 1.81, 3.19, 0x81938b, 7, 14);
-  b.boulder(rng, promX - 2.7, 0.55, promZ + 1.4, 2.35, 1.35, 2.15, 0x82918f, 6, 12);
-  b.boulder(rng, promX - 3.4, 0.55, promZ - 0.7, 1.90, 2.05, 1.95, 0x83918b, 6, 12);
-  b.boulder(rng, promX + 3.55, 0.22, promZ + 0.55, 1.35, 0.72, 1.25, 0x899895, 6, 12);
-  b.boulder(rng, promX - 0.85, 0.14, promZ + 4.35, 1.25, 0.52, 1.15, 0x93a19c, 5, 12);
-  b.boulder(rng, promX - 2.55, 0.08, promZ + 4.10, 1.15, 0.46, 1.10, 0x839290, 5, 12);
-
-  // Varied angular shoreline rubble & stepping stones cradling pavilion promontory & step flanks (strictly clear of step treads!)
-  b.rubbleCluster(rng, promX - 1.55, 0.06, promZ + 4.35, 1.35, 7, 1.05);
-  b.rubbleCluster(rng, promX - 3.65, 0.10, promZ + 2.55, 1.25, 6, 1.10);
-  b.rubbleCluster(rng, promX + 3.85, 0.08, promZ + 1.85, 1.15, 6, 0.95);
-  b.rubbleCluster(rng, promX + 3.65, 0.04, promZ + 4.45, 0.85, 4, 0.82);
-  b.rubbleCluster(rng, 2.15, 0.04, -36.5, 1.30, 5, 0.95);
-
-  // Kiosk's lower course is 2 * 1.07 * 1.52 wide. Tie it to the
-  // bank and bury the backs of the risers in a continuous masonry core.
-  b.box(promX, 0.83, promZ, 3.43, 2.1, 3.43, 0x79807a, -0.34, true, 0.25);
-  b.box(promX, 1.77, promZ, 3.5, 0.14, 3.5, 0x697770, -0.34, true);
-  const lampX = promX + 3.5, lampZ = promZ + 4;
-  const stone = makeRng(5677);
-  const course = t => {
-    const x = promX + 1.34 + t * 1.76 + Math.sin(t * Math.PI) * 0.32;
-    const z = promZ + 1.34 + t * 3.15;
-    const angle = 0.47 - 0.25 * t;
-    return (u, h, d = 0) => [
-      x + u * Math.cos(angle) + d * Math.sin(angle), h,
-      z - u * Math.sin(angle) + d * Math.cos(angle),
-    ];
-  };
-  for (let i = 0; i < 11; i++) {
-    const t = i / 10, h = 2.10 - t * 2.18;
-    const front = course(t + 0.05), rear = course(t - 0.05);
-    const w = 0.73 + 0.12 * t + 0.025 * stone();
-    const tint = [0xbab5a4, 0xb3b2a2, 0xc2bdaf][i % 3];
-    // Cut-stone curbs follow the grade. Short bevels catch the sky
-    // between the planting and the worn central path.
-    if (i < 9) {
-      for (const side of [-1, 1]) {
-        if (side === 1 && i > 5) continue;
-        const lo = side * (w - 0.02), hi = side * (w + 0.16);
-        const crown = h + 0.08 + 0.03 * Math.sin(i * 3);
-        const start = rear(lo, crown, -0.02), end = front(lo, crown - 0.1);
-        b.quad(start, end, front(hi, crown - 0.105), rear(hi, crown, -0.02), 0x92978a, true);
-        b.quad(end, front(hi, crown - 0.105), front(hi, h - 0.29), front(lo, h - 0.29), 0x808779, true);
-        for (const x of [lo, hi]) b.quad(front(x, crown - 0.1), rear(x, crown, -0.02),
-          rear(x, h - 0.32, -0.02), front(x, h - 0.29), 0x70786e, true);
-      }
-    }
-    // A worn, slightly bowed nosing. Each cross-section runs all the way
-    // through the slab, with a darker bed joint under the projecting lip.
-    let prev;
-    for (const f of [-1, -0.78, -0.3, 0.1, 0.62, 0.91, 1]) {
-      const x = f * w;
-      const y = h - 0.013 * (1 - f * f) - 0.011 * stone();
-      const wear = 0.010 + stone() * 0.026;
-      const row = [rear(x, h, -0.04), front(x, y, -wear), front(x, y - wear),
-        front(x, h - 0.15, -0.006), front(x, h - 0.17, -0.034),
-        front(x, h - 0.17, -0.061), front(x, h - 0.27, -0.061)];
-      if (prev) {
-        b.tread(prev[0], row[0], row[1], prev[1], tint, lampX, lampZ);
-        const tones = [0xb8b5a3, tint, 0x727672, 0x4e5652, 0x767972];
-        tones.forEach((hex, j) => b.quad(prev[j + 1], row[j + 1], row[j + 2], prev[j + 2], hex, true));
-      }
-      if (Math.abs(f) === 1) {
-        b.quad(row[0], row[1], row[3], rear(x, h - 0.17, -0.04), 0x878b80, true);
-        b.quad(rear(x * 0.94, h - 0.09, -0.08), front(x * 0.94, h - 0.09, -0.04),
-          front(x * 0.94, -0.29), rear(x * 0.94, -0.29, -0.08), 0x687575, true, 0.25);
-      }
-      prev = row;
-    }
-    // Rough shoulders follow the stonework down to the water. Keep the
-    // walking line and lamp clear, especially on the last three steps.
-    if (i % 2 === 0) {
-      const [x, , z] = front(-w - 0.44, 0);
-      b.boulder(stone, x, 0.04, z, 0.68, Math.max(0.25, h * 0.89), 0.79, 0x778581, 4, 8);
-      if (i < 9) b.grassTuft(stone, x, h * 0.64, z + 0.18, 0.78, 10);
-    }
-  }
-  // Squat stone lantern with a foot and a cap instead of a floating flame.
-  for (const [y, w, h, hex] of [[0.1, 0.55, 0.42, 0x788381], [0.52, 0.31, 0.53, 0x909589],
-    [0.79, 0.47, 0.105, 0xb2ae9d], [1.16, 0.47, 0.072, 0x626d68]]) {
-    b.box(lampX, y, lampZ, w, h, w, hex, -0.22, true);
-  }
-  for (const dx of [-0.13, 0.13]) b.box(lampX + dx, 0.98, lampZ, 0.036, 0.34, 0.036, 0x583c26);
-  b.tube([lampX, 1.18, lampZ], [lampX, 1.32, lampZ], 0.32, 0.058, 0x526262, 6, true);
-  b.addLantern(halos, lampX, 1.27, lampZ, 1.08);
-
-  // Sculpted gnarled ancient tree leaning over the lone pavilion
-  const tx = promX - 2.15, ty = 1.35, tz = promZ - 0.95;
-  b.limb(
-    [[tx, ty - 0.4, tz], [tx - 0.15, ty + 1.3, tz - 0.1], [tx + 0.35, ty + 2.8, tz + 0.15],
-     [tx + 1.15, ty + 4.0, tz + 0.35], [tx + 0.55, ty + 5.1, tz + 0.2]],
-    [0.44, 0.34, 0.25, 0.17, 0.08],
-    0x3d3028, 18, 8,
-  );
-  b.limb(
-    [[tx + 0.35, ty + 2.8, tz + 0.15], [tx - 1.1, ty + 3.6, tz + 0.5], [tx - 2.4, ty + 3.95, tz + 0.8]],
-    [0.18, 0.11, 0.04],
-    0x3d3028, 10, 6,
-  );
-  b.limb(
-    [[tx + 0.85, ty + 3.65, tz + 0.3], [tx + 2.25, ty + 4.35, tz + 0.65], [tx + 3.25, ty + 4.65, tz + 0.9]],
-    [0.16, 0.095, 0.035],
-    0x3d3028, 10, 6,
-  );
-  b.limb(
-    [[tx + 0.55, ty + 4.8, tz + 0.2], [tx - 0.5, ty + 5.7, tz - 0.2], [tx - 1.5, ty + 6.0, tz - 0.1]],
-    [0.12, 0.075, 0.03],
-    0x3d3028, 8, 6,
-  );
-  b.leafCrown(rng, tx - 1.7, ty + 4.1, tz + 0.65, 2.0, 0.95, 1.5, 20, 0xd8e0b8);
-  b.leafCrown(rng, tx - 0.1, ty + 5.6, tz + 0.15, 2.3, 1.15, 1.8, 22, 0xe2e4be);
-  b.leafCrown(rng, tx + 2.0, ty + 4.8, tz + 0.55, 1.9, 0.88, 1.45, 18, 0xd4deb6);
-
-  // Spreading roots and staggered fans of leaves in the rock joints.
-  b.limb([[tx, 2.96, tz], [tx + 0.04, 1.94, tz + 1], [tx + 0.42, 1.56, tz + 2.46],
-    [tx + 1.3, 1.06, tz + 3.07]], [0.23, 0.18, 0.1, 0.028], barkHex, 9, 6);
-  b.endBlock();
-  for (const [x, z, h, w, d] of [
-    [-7.34, -33.7, 1.6, 1.47, 1.06], [-6.18, -33.53, 1.84, 1.12, 0.89],
-    [-5.1, -33.5, 1.47, 0.93, 0.98], [-4.87, -32.79, 0.88, 1.21, 0.71],
-    [-5.73, -32.29, 0.73, 0.8, 0.6], [-4.33, -32.15, 0.39, 0.87, 0.61],
-    [-3.8, -31.9, 0.2, 0.51, 0.44], [-1.23, -32.84, 0.56, 0.77, 0.92],
-    [4.78, -33.01, 0.73, 1.1, 0.89], [6.05, -32.45, 0.58, 1.23, 0.82],
-    [3.27, -46.34, 1.22, 1.32, 1.77],
-  ]) {
-    b.boulder(stone, x, 0.04, z, w, h, d, 0x829185, 4, 9);
-    b.rubbleCluster(stone, x + w * 0.27, 0.04, z + d * 0.88, w * 0.7, 5, 0.75);
-    const bush = w * (0.59 + stone() * 0.30);
-    b.leafCrown(stone, x, h * 0.81, z, bush, bush * 0.69, bush, 14, 0xd9e5a4);
-    b.grassTuft(stone, x + 0.21, h * 0.62, z + d * 0.41, 0.5 + stone() * 0.48, 10);
-  }
-  b.leafCrown(stone, -1.94, 0.92, -34.95, 1.12, 0.52, 0.98, 15, 0xc9d8b0);
-  b.leafCrown(stone, -7.37, 1.94, -34.4, 1.24, 0.64, 0.76, 14, 0xbad39e);
-
-  b.endBlock();
-  // Keep the ferry approach open. Cup the pads and fold overlapping
-  // petals around a small heart, rather than scattering spikes.
-
-  const lotusClusters = [
-    {cx: promX - 1.6, cz: promZ + 5.4, r: 2.1, count: 22},
-    {cx: promX + 1.2, cz: promZ + 5.6, r: 1.6, count: 16},
-    {cx: promX - 4.8, cz: promZ + 3.6, r: 1.8, count: 14},
-  ];
-  let lotusIdx = 0;
-  for (const cl of lotusClusters) {
-    for (let i = 0; i < cl.count; i++) {
-      const a = rng() * TAU;
-      const distR = Math.pow(rng(), 0.72) * cl.r;
-      const lx = cl.cx + Math.cos(a) * distR;
-      const lz = cl.cz + Math.sin(a) * distR;
-      if (lx > -3.48 || lz > -29.56) continue;
-      // Varied natural pad sizes (small young pads + broader mature pads) with a classic V-notch!
-      const padR = 0.09 + Math.pow(rng(), 1.3) * 0.24;
-      const padSeg = 9;
-      const notch = rng() * TAU;
-      const padHex = [0x527e54, 0x396950, 0x4a8464][lotusIdx % 3];
-      const center = [lx, 0.022, lz];
-      const rim = angle => [lx + Math.cos(angle) * padR, 0.034 + padR *
-        (0.08 + 0.091 * Math.sin(3 * angle) + 0.054 * Math.cos(angle)), lz + Math.sin(angle) * padR];
-      for (let k = 0; k < padSeg; k++) {
-        const step = (TAU - 0.48) / padSeg;
-        b.tri(center, rim(notch + k * step), rim(notch + (k + 1) * step), padHex);
-      }
-      if (lotusIdx % 6 === 1 || (lx > -4.6 && lz > -30.2 && lotusIdx % 2 === 1)) {
-        const bud = 0.73 + stone() * 0.4;
-        const pt = (angle, radius, y) => [lx + bud * radius * Math.cos(angle), 0.046 + y * bud, lz + bud * radius * Math.sin(angle)];
-        for (let j = 0; j < 10; j++) {
-          const a = j * 2.4, outer = j < 6;
-          const tip = pt(a, outer ? 0.132 : 0.064, outer ? 0.082 : 0.14);
-          const l = pt(a - 0.59, outer ? 0.084 : 0.058, outer ? 0.043 : 0.088);
-          const r = pt(a + 0.59, outer ? 0.084 : 0.058, outer ? 0.043 : 0.088);
-          const crest = pt(a, outer ? 0.104 : 0.064, outer ? 0.079 : 0.13);
-          b.tri(center, l, r, 0xda9695);
-          b.tri(l, crest, r, 0xeeb6ac);
-          b.tri(l, tip, crest, 0xfbbab1);
-          b.tri(crest, tip, r, 0xffe3cd);
-        }
-      }
-
-      lotusIdx++;
-    }
-  }
-
-  b.addLantern(halos, promX, 3.60, promZ, 1.38);
-  glbAnchors.push({name: 'Kiosk', pos: [promX, 1.88, promZ], scale: 1.52, rotY: 0.34});
-
-  // =========================================================================
-  // 3. Pile-supported wharf and two staggered galleries.
-  // =========================================================================
-  b.endBlock();
-  const pierX = 3.5, pierZ = -34.2;
-  for (const side of [-1.12, 1.12]) {
-    b.box(pierX + side, 0.43, pierZ - 2.7, 0.15, 0.19, 5.78, 0x624735);
-  }
-  for (let i = 0; i < 16; i++) {
-    const pz = pierZ - i * 0.36;
-    b.box(pierX, 0.56, pz, 2.75, 0.10, 0.342, i % 2 ? 0x886343 : 0x785741);
-  }
-  for (let p = 0; p < 4; p++) {
-    const pz = pierZ + 0.10 - p * 1.6;
-    for (const side of [-1.2, 1.2]) {
-      piling(b, pierX + side, pz, side < 0 && p % 2 === 0 ? 1.28 : 1.04, 0.0);
-    }
-    b.box(pierX, 0.39, pz, 2.56, 0.24, 0.18, 0x644634);
-    if (p === 0 || p === 2) b.addLantern(halos, pierX - 1.2, 1.65, pz, 0.94);
-  }
-  for (let j = 0; j < 2; j++) {
-    b.box(4.18 + j * 0.26, 0.68 + j * 0.135, -35.4, 0.33, 0.15, 1.65, 0x805d3e, 0.14);
-  }
-  b.box(8.8, 0.35, -39.5, 7.6, 1.35, 13.5, 0x728081, 0.14, true, 0.25);
-
-  // Only two spaced, staggered waterside galleries on the right bank — generous open water left!
-  addWatersideHall(b, halos, 8.2, 1.02, -36.6, 4.6, 3.2, 2, -0.36);
-  addWatersideHall(b, halos, 5.8, 1.50, -47.8, 4.8, 3.4, 2, -0.18);
-
-  b.endBlock();
-  // Defect (a) FIX: Broad, terraced cliff plinth grounding BOTH Terrace & Library deeply into y < 0 water
-  // from every desktop, portrait & landscape angle so zero distant mountain ever leaks under the base!
-  b.box(11.6, 0.95, -45.5, 5.2, 2.75, 5.2, 0x657475, -0.30, true, 0);
-  b.box(3.2, 1.35, -59.5, 6.4, 3.65, 6.2, 0x5c6e71, 0.08, true, 0);
-  b.boulder(rng, 3.2, 1.30, -59.5, 6.4, 2.35, 5.8, 0x5a7072, 6, 12);
-  b.boulder(rng, 0.6, 0.55, -57.4, 3.6, 1.45, 3.4, 0x566c6f, 5, 10);
-  b.boulder(rng, 6.4, 0.80, -56.8, 4.2, 1.75, 3.8, 0x566c6f, 5, 10);
-  glbAnchors.push({name: 'Terrace', pos: [11.6, 2.15, -45.5], scale: 1.72, rotY: -0.30});
-  glbAnchors.push({name: 'Library', pos: [3.2, 3.05, -59.5], scale: 1.92, rotY: 0.08});
-  b.addLantern(halos, 11.6, 5.1, -43.8, 1.15);
-  b.addLantern(halos, 3.2, 6.6, -57.6, 1.25);
-
-  // =========================================================================
-  // 4. Successive folded ridges in the last light.
-  // =========================================================================
-  b.endBlock();
-  function undulatingRange(cz, spanX, baseH, depth, hex, profileFn) {
-    const cols = 152;
-    let prev;
-    for (let c = 0; c <= cols; c++) {
-      const f = c / cols * 2 - 1;
-      const u = f * (0.39 + 0.61 * Math.abs(f));
-      const a = u * 52 + cz;
-      const folds = Math.sin(a) + 0.48 * Math.sin(2.47 * a) + 0.23 * Math.sin(5.64 * a);
-      const x = u * spanX;
-      const h = Math.max(0.08, profileFn(u) + folds * 0.020 + 0.006 * Math.sin(c * 2.42)) * baseH;
-      const row = [0, 0.55, 1].map(v => [
-        x + (1 - v) * 3 * Math.sin(u * 12), v * h - 1.4,
-        cz + (1 - v) * depth * (0.85 + 0.15 * Math.cos(u * 4.5)) + 0.54 * folds,
-      ]);
-      if (prev) {
-        for (let i = 0; i < 2; i++) b.quad(prev[i], row[i], row[i + 1], prev[i + 1], hex);
-      }
-      prev = row;
-    }
-  }
-  // Layer 1 (Near-mid range, z=-96m, firmer cool slate-blue): gentle valley saddle behind bridge arch & pavilion,
-  // flanked by organically rolling multi-peak shoulders left and right!
-  undulatingRange(-96, 128, 22, 16, 0x243f52, u => {
-    const saddle = 0.42 + 0.58 * (1 - Math.exp(-Math.pow((u + 0.04) / 0.34, 2)));
-    const waves = 0.58 + 0.24 * Math.sin(u * 7.8 + 0.8) + 0.16 * Math.cos(u * 13.4 - 0.6) + 0.10 * Math.sin(u * 21.0 + 1.5);
-    const taper = Math.pow(Math.max(0, 1 - u * u * 0.92), 0.45);
-    return saddle * waves * taper;
-  });
-  // Layer 2 (Far range, z=-152m, softer pale misty celadon-blue): higher undulating peaks rising gently
-  // behind the Layer-1 saddles, backlit by the luminous twilight horizon sky band!
-  undulatingRange(-152, 168, 33, 22, 0x385c70, u => {
-    const peaks = 0.54 + 0.26 * Math.cos(u * 5.6 - 0.55) + 0.18 * Math.sin(u * 11.2 + 1.4) + 0.09 * Math.cos(u * 18.5 + 0.4);
-    const vistaDip = 0.72 + 0.28 * (1 - Math.exp(-Math.pow((u - 0.08) / 0.28, 2)));
-    const taper = Math.pow(Math.max(0, 1 - u * u * 0.94), 0.40);
-    return peaks * vistaDip * taper;
-  });
-
-  const staticMesh = new Mesh(b.finish(), [worldMat]);
-  const visibility = shoreVisibility(staticMesh, b.blocks);
-  staticGroup.add(staticMesh);
-
-  const haloInst = new InstancedMesh(new PlaneGeometry(1, 1), haloMat, halos.length);
-  const hMat = new Matrix4();
-  halos.forEach(([x, y, z, s], i) => {
-    haloInst.setMatrixAt(i, hMat.makeScale(s, s, s).setPosition(x, y, z));
-  });
-  haloInst.frustumCulled = false;
-  staticGroup.add(haloInst);
-
-  const moteCount = compact ? 16 : 26;
-  const motePos = new Float32Array(moteCount * 3);
-  const motePhase = new Float32Array(moteCount);
-  for (let i = 0; i < moteCount; i++) {
-    const anchor = halos[i % halos.length];
-    motePos[i * 3] = anchor[0] + (rng() - 0.5) * 4.2;
-    motePos[i * 3 + 1] = Math.max(0.45, anchor[1] + (rng() - 0.35) * 2.4);
-    motePos[i * 3 + 2] = anchor[2] + (rng() - 0.5) * 4.2;
-    motePhase[i] = rng();
-  }
-  const moteGeo = new BufferGeometry();
-  moteGeo.setAttribute('position', new BufferAttribute(motePos, 3));
-  moteGeo.setAttribute('aPhase', new BufferAttribute(motePhase, 1));
-  const motes = new Points(moteGeo, moteMat);
-  motes.frustumCulled = false;
-  staticGroup.add(motes);
-
-  scene.add(staticGroup, upgradesGroup);
-
-  const ownedGeos = new Set([staticMesh.geometry, bridgeProxyMesh.geometry, haloInst.geometry, moteGeo]);
-
-  // Time-sliced GLB installation across 4 short rAF micro-batches so startup never spikes 250-300ms!
-  function installGlbModels(make, foliageTex, nextFrame, onDone) {
-    let rockLevels = null;
-    let cragLevels = null;
-    let pineGeo = null;
-
-    // Step 1: Landmark architecture (Bridge, Kiosk, Terrace, Library)
-    for (const item of glbAnchors) {
-      const geo = make(item.name);
-      geo.computeVertexNormals();
-      ownedGeos.add(geo);
-      const mesh = new Mesh(geo, worldMat);
-      mesh.position.set(...item.pos);
-      mesh.scale.setScalar(item.scale);
-      mesh.rotation.y = item.rotY;
-      visibility.track(mesh);
-      upgradesGroup.add(mesh);
-      if (item.proxy) {
-        upgradesGroup.remove(item.proxy);
-        item.proxy.geometry.dispose();
-        ownedGeos.delete(item.proxy.geometry);
-      }
-    }
-
-    // Step 2: Weathered Rock LOD
-    nextFrame(() => {
-      rockLevels = weatherStone(make('Rock'), {refine: false});
-      ownedGeos.add(rockLevels.far);
-
-      // Step 3: Weathered Crag LOD
-      nextFrame(() => {
-        cragLevels = weatherStone(make('Crag'), {refine: false});
-        ownedGeos.add(cragLevels.far);
-
-        // Step 4: Pine crown foliage + instanced placement + dual-frustum culling
-        nextFrame(() => {
-          pineGeo = make('Pine');
-          if (foliageTex) dressCrown(pineGeo, false, makeRng(771), compact);
-          ownedGeos.add(pineGeo);
-
-          const rockLocs = [], pineLocs = [], cragLocs = [];
-          const dummy = new Object3D();
-          const pushM = (arr, x, y, z, sx, sy, sz, ry) => {
-            dummy.position.set(x, y, z);
-            dummy.rotation.set(0, ry, 0);
-            dummy.scale.set(sx, sy, sz);
-            dummy.updateMatrix();
-            arr.push(dummy.matrix.clone());
-          };
-
-          const gRng = makeRng(9931);
-          for (const side of [-1, 1]) {
-            for (let i = 0; i < 8; i++) {
-              const rz = 14 - i * 6.5;
-              if (Math.abs(rz + 6) < 4.5) continue;
-              if (side < 0 && rz < -22) continue;
-              const rx = riverCenterX(rz) + side * (9.2 + gRng() * 3.8);
-              pushM(rockLocs, rx, -0.1, rz, 2.2 + gRng(), 1.3 + gRng() * 1.4, 2.4 + gRng(), gRng() * TAU);
-              if (i % 2 === 0) {
-                pushM(pineLocs, rx + side * 0.8, 0.8 + gRng() * 0.6, rz - 0.5, 4.4 + gRng() * 2.2, 4.6 + gRng() * 2.2, 4.4 + gRng() * 2.2, gRng() * TAU);
-              }
-            }
-            pushM(cragLocs, side * 26, -0.5, -24, 9.0, 12.5, 10.0, gRng() * TAU);
-            if (side > 0) pushM(cragLocs, 30, -0.8, -56, 12.0, 16.5, 11.5, gRng() * TAU);
-          }
-          pushM(rockLocs, promX - 4.4, 0.1, promZ - 2.4, 2.3, 1.8, 2.1, 0.7);
-          pushM(pineLocs, 12.8, 1.4, -39.5, 5.2, 5.6, 5.2, 1.1);
-          pushM(pineLocs, 9.2, 2.0, -54.0, 6.0, 6.4, 6.0, 0.4);
-
-          const addBatch = (geo, list) => {
-            if (!list.length) return;
-            const inst = new InstancedMesh(geo, worldMat, list.length);
-            list.forEach((m, i) => inst.setMatrixAt(i, m));
-            visibility.track(inst, list);
-            upgradesGroup.add(inst);
-          };
-          addBatch(rockLevels.far, rockLocs);
-          addBatch(cragLevels.far, cragLocs);
-          addBatch(pineGeo, pineLocs);
-
-          onDone?.();
-        });
-      });
-    });
-  }
-
+  for(const id of Object.keys(registry))mountIsland(id,initial);
+  group.add(glow,motes);
+  refreshLights();
+  scene.add(group);
   return {
-    group: staticGroup,
-    installGlbModels,
-    cull(camera, reflected) {
-      // The particle shader sets alpha to zero in the reflection.
-      motes.visible = !reflected;
-      visibility.select(camera, reflected);
+    group,
+    install(models){
+      for(const id of Object.keys(registry))if(models[id])mountIsland(id,models);
+      refreshLights();
     },
-    dispose() {
-      upgradesGroup.traverse(o => {
-        if (o.isInstancedMesh) o.dispose();
-      });
-      haloInst.dispose();
-      ownedGeos.forEach(g => g.dispose());
+    animate(t){for(const list of animations.values())for(const update of list)update(t);},
+    cull(camera,reflected){
+      motes.visible=!reflected;
+      visibility.select(camera,reflected);
+    },
+    dispose(){
+      group.removeFromParent();
+      group.traverse(child=>child.geometry?.dispose());
+      glow.dispose();
     },
   };
 }

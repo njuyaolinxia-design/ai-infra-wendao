@@ -1,57 +1,46 @@
-import phone from './boat-phone.webp';
-import portrait from './boat-portrait.webp';
-import tablet from './boat-tablet.webp';
-import desk from './boat-desk.webp';
-import wide from './boat-wide.webp';
-
-const introKey = 'arl.intro.v2';
 let acknowledged = false;
 
-// Also serialized into the home page head. Keep this predicate self-contained
-// so SSR preview and the hydrated router agree even if storage is blocked.
-function initialGuide({search, hash}, key, seen) {
+// Also embedded before hydration. No writes while deciding how to enter.
+// An old bookmark or an unfinished exercise counts even without intro.v2.
+export function initialGuide({search, hash}, seen, env) {
   if (search || hash) return new URLSearchParams(search).get('guide') === '1';
-  if (seen) return false;
-  try { return !window.localStorage.getItem(key); }
-  catch { return true; }
+  if (seen || !env.WebGL2RenderingContext || env.navigator.connection?.saveData ||
+      env.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  try {
+    const store = env.localStorage;
+    for (const key of ['arl.learning.v1','arl.world.v1','arl.academy.v1','arl.academy.berth.v1',
+      'arl.room.v1','arl.intro.v2','arl.engineer.design.v1']) {
+      if (store.getItem(key) !== null) return false;
+    }
+    for (let i=0; i<store.length; i++) {
+      if (store.key(i)?.startsWith('arl.incident.v1.')) return false;
+    }
+  } catch { /* Private browsing can still use the in-memory decision. */ }
+  return true;
 }
 
 export function openOnEntry(location) {
-  return initialGuide(location, introKey, acknowledged);
+  return initialGuide(location, acknowledged, window);
 }
 
 export function rememberGuide(start) {
   acknowledged = true;
-  try { window.localStorage.setItem(introKey, start ? 'start' : 'explore'); }
+  try { window.localStorage.setItem('arl.intro.v2', start ? 'start' : 'explore'); }
   catch { /* Keep the in-memory decision for this tab. */ }
 }
 
-// Preload the matching frame before the stylesheet is parsed. The first
-// matching media query also selects the picture in the hydrated dialog.
-export const posters = [
-  ['(max-aspect-ratio: 1/2)', phone],
-  ['(max-aspect-ratio: 63/100)', portrait],
-  ['(max-aspect-ratio: 9/10)', tablet],
-  ['(min-aspect-ratio: 37/20)', wide],
-];
-export const defaultPoster = desk;
-
-// Only the static home HTML includes this script. The preview expires
-// independently of React, the image request and the WebGL bundle.
-export const previewScript = typeof window === 'undefined' ? `
-  if ((${initialGuide})(location, ${JSON.stringify(introKey)}, false)) {
-    (function (root, frames) {
-      var match = frames.find(function (frame) { return window.matchMedia && matchMedia(frame[0]).matches; });
-      var src = match ? match[1] : ${JSON.stringify(defaultPoster)};
-      var image = new Image();
-      image.fetchPriority = 'high';
-      image.src = src;
-      setTimeout(function () {
-        root.removeAttribute('data-boat-preview');
-        root.style.removeProperty('--boat-preview');
-      }, 3000);
-      root.style.setProperty('--boat-preview', 'url(' + src + ')');
-      root.setAttribute('data-boat-preview', '');
-    })(document.documentElement, ${JSON.stringify(posters)});
-  }
-` : '';
+export function previewScript(src,portrait=src) {
+  return typeof window === 'undefined' ? `
+    if ((${initialGuide})(location, false, window)) {
+      (function (root, src) {
+        root.style.setProperty('--boat-preview', 'url(' + src + ')');
+        root.setAttribute('data-boat-preview', '');
+        setTimeout(function () {
+          root.removeAttribute('data-boat-preview');
+          root.style.removeProperty('--boat-preview');
+        }, 3000);
+      })(document.documentElement, window.matchMedia('(max-width:640px)').matches ?
+        ${JSON.stringify(portrait)} : ${JSON.stringify(src)});
+    }
+  ` : '';
+}

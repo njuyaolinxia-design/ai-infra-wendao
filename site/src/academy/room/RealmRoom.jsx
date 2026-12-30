@@ -1,6 +1,9 @@
 import React,{useState} from 'react';
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import plates from '../scroll/plates.json';
+import {stations} from '../scroll/stations';
 import Link from '@docusaurus/Link';
-import {Icon,numerals} from '../common';
+import {Icon} from '../common';
 import {byId,regions,trialPath} from '../world/regions';
 import {Guardian} from '../world/Atlas';
 import Battle from '../world/Battle';
@@ -113,7 +116,8 @@ function Code({id,world}){
   </>;
 }
 
-export default function RealmRoom({id,step,go,curriculum,back}){
+export default function RealmRoom({id,step,go,curriculum,back,legacy}){
+  const image=useBaseUrl('/img/shanshui/'+id+'.webp');
   const region=byId(id),index=regions.indexOf(region);
   const page=sequence.findIndex(([key])=>key===step);
   const next=regions[index+1];
@@ -127,8 +131,10 @@ export default function RealmRoom({id,step,go,curriculum,back}){
   const completed={lab:saved.voyages[id]?.last,battle:world.scores[id]===region.moves.length};
   return <section key={id} className="rr-room" id="room" tabIndex={-1} aria-labelledby="rr-title" data-realm={id} data-step={step}>
     <header className="rr-header">
-      <button type="button" className="arl-link" onClick={back}><Icon name="back" size={17}/>返回 3D 总图</button>
-      <h1 id="rr-title"><span>第{numerals[index+1]}境 · {region.place}</span>{region.skill}</h1>
+      <button type="button" className="arl-link" onClick={back}><Icon name="back" size={17}/>{legacy?'返回 3D 总图':'返回山水志'}</button>
+      <h1 id="rr-title"><b>{stations[index].number}</b>
+        <span>{region.place}<em>{region.skill}</em></span>
+        {plates.includes(id)?<img src={image} alt=""/>:<i aria-hidden="true">{stations[index].emblem}</i>}</h1>
       <small>第 {page+1} / 4 步</small>
     </header>
     <nav className="rr-steps" aria-label="本境学习顺序">

@@ -16,7 +16,7 @@
   color: #f6f1e4;
 }
 .atlas-welcome::backdrop {
-  background: #0e1d2d;
+  background: transparent;
 }
 
 .boat-intro-viewport {
@@ -27,8 +27,7 @@
   isolation: isolate;
 }
 
-/* Captured from the original WebGL camera at t=0, including reflections.
-   Only the matching image is fetched. The same URL survives hydration. */
+
 /* Keep the centerline fixed while the underlying map adds its scrollbar. */
 html[data-boat-preview] { scrollbar-width: none; }
 html[data-boat-preview]::-webkit-scrollbar { display: none; }
@@ -58,427 +57,38 @@ html[data-boat-preview]::before {
   opacity: 1;
 }
 
-/* Subtle top chrome: delicate seal badge on left, pause & close controls on right */
-.boat-intro-top {
-  position: absolute;
-  top: max(14px, env(safe-area-inset-top));
-  left: max(16px, env(safe-area-inset-left));
-  right: max(16px, env(safe-area-inset-right));
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  pointer-events: none;
+.atlas-welcome[data-finished=true]{opacity:0;transition:opacity .55s .12s ease-in}
+.atlas-welcome .boat-stop,.boat-hour,.boat-controls{position:absolute;color:#fff8df;background:#0a2926e8;border:1px solid #dfc489a8}
+.boat-stop{top:max(24px,env(safe-area-inset-top));left:3%;padding:13px 22px;border-radius:3px;max-width:64%}
+.atlas-welcome .boat-stop h2{font:700 clamp(25px,2.55vw,42px)/1.3 var(--serif);color:#ffe1a0;letter-spacing:.15em}
+.atlas-welcome .boat-stop p{margin-top:4px;font:500 clamp(15px,1.3vw,19px)/1.56 var(--serif)}
+.boat-hour{right:3%;top:max(24px,env(safe-area-inset-top));border-radius:4px;padding:0 9px;min-height:44px;font-size:16px;cursor:pointer}
+.boat-hour option{color:#fff8df;background:#0b332e}
+.boat-controls{left:50%;transform:translateX(-50%);bottom:max(3.5%,env(safe-area-inset-bottom));
+  display:flex;align-items:center;white-space:nowrap;padding:5px;border-radius:6px;gap:4px}
+.atlas-welcome .boat-controls button{font:600 clamp(15px,1.36vw,19px)/1.4 var(--serif);min-height:44px;padding:6px 1em;border-radius:3px}
+.boat-controls button:is(:hover,:focus-visible,[aria-pressed=true]){color:#ffe0a5;background:#325950}
+.boat-controls button[data-guide=begin]{background:#ffdf9c;color:#582112}
+.boat-controls button[data-guide=begin]:hover{background:#ffecc4}
+.atlas-welcome :is(button,select):focus-visible{outline:3px solid #fff9cf;outline-offset:1px;box-shadow:0 0 0 6px #702300}
+@media(max-width:660px){
+  .boat-controls{gap:1px;max-width:96%;padding:3px}
+  .atlas-welcome .boat-controls button{font-size:clamp(13px,3.8vw,16px);padding:5px 1.65vw;min-width:42px}
+  .boat-hour{padding:0 3px;font-size:14px}
+  .boat-stop{padding:8px 12px}
 }
-.boat-intro-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 13px 6px 8px;
-  border-radius: 999px;
-  background: rgba(14, 30, 44, 0.56);
-  border: 1px solid rgba(242, 215, 156, 0.34);
-  backdrop-filter: blur(8px);
-  color: #f9eed4;
-  font: 600 13px/1.2 var(--serif);
-  letter-spacing: 0.09em;
-  text-shadow: 0 1px 4px rgba(6, 14, 22, 0.7);
+@media(max-height:520px){
+  .boat-stop,.boat-hour{top:8px}
+  .boat-stop{padding:6px 10px}
+  .atlas-welcome .boat-stop h2{font-size:20px}
+  .atlas-welcome .boat-stop p{font-size:14px;margin-top:0}
+  .boat-controls{bottom:8px;padding:2px}
 }
-.boat-intro-badge i {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #a93f28;
-  border: 1px solid #f2cf8c;
-  color: #fff6dc;
-  font-style: normal;
-  font-size: 12px;
-}
-
-.boat-intro-tools {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  pointer-events: auto;
-}
-/* High-contrast resting chrome (>= 3:1 edge against ANY bright/dark/light/dark-theme backdrop, >= 14:1 text):
-   Opaque dark fill + solid crisp 2px bright inner border + zero-blur 2px dark outer rim! */
-.atlas-welcome .intro-stroke,
-.atlas-welcome .intro-pause,
-.atlas-welcome .intro-dismiss {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  min-width: 44px;
-  border-radius: 999px;
-  border: 2px solid #d5e4de;
-  background: #0d2028;
-  box-shadow: 0 0 0 2px #071116;
-  color: #f5faf8;
-  font: 600 14px/1 var(--ifm-font-family-base);
-  cursor: pointer;
-  transition: background-color 0.18s, border-color 0.18s;
-}
-.atlas-welcome .intro-pause {
-  padding: 0 15px;
-}
-.atlas-welcome .intro-stroke {
-  padding: 0 14px;
-  white-space: nowrap;
-  color: #ffe5ac;
-  border-color: #f0ca82;
-}
-.atlas-welcome .intro-dismiss {
-  width: 44px;
-  padding: 0;
-}
-.atlas-welcome .intro-stroke:hover,
-.atlas-welcome .intro-pause:hover,
-.atlas-welcome .intro-dismiss:hover {
-  background: #173842;
-  border-color: #ffffff;
-}
-
-/* At fixed vertical FOV, the gap between the blades scales with height.
-   Keep the paper inside that gap even when the camera faces the bridge. */
-.atlas-welcome-paper {
-  position: absolute;
-  left: 50%;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 4;
-  width: min(620px, 65vh, calc(100vw - 28px));
-  width: min(620px, 65dvh, calc(100vw - 28px));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 13px 16px;
-  border-radius: 12px;
-  background: linear-gradient(155deg, rgba(16, 33, 44, 0.74), rgba(14, 38, 43, 0.78));
-  border: 1px solid rgba(242, 215, 156, 0.34);
-  box-shadow: 0 14px 42px rgba(5, 14, 22, 0.48), inset 0 1px 0 rgba(255, 241, 205, 0.14);
-  backdrop-filter: blur(11px);
-  color: #f7f1e2;
-}
-.atlas-welcome-paper::after {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  border: 1px solid rgba(242, 215, 156, 0.14);
-  border-radius: 8px;
-  pointer-events: none;
-}
-
-.intro-copy {
-  min-width: 0;
-}
-.atlas-welcome .arl-kicker {
-  color: #f0ca82;
-  font-size: 12px;
-  letter-spacing: 0.10em;
-  line-height: 1.3;
-  margin: 0 0 2px;
-}
-.atlas-welcome .arl-kicker::before {
-  width: 24px;
-  background: rgba(240, 202, 130, 0.72);
-}
-.atlas-welcome h2 {
-  font: 700 clamp(19px, 2.0vw, 24px)/1.28 var(--serif);
-  margin: 0 0 3px;
-  color: #fffaf0;
-  letter-spacing: 0.03em;
-}
-.atlas-welcome #intro-desc {
-  margin: 0 0 8px;
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: rgba(242, 236, 220, 0.88);
-}
-.atlas-welcome #intro-desc span {
-  white-space: nowrap;
-}
-
-.atlas-welcome ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 16px;
-  margin: 0;
-  padding: 7px 0 0;
-  border-top: 1px solid rgba(242, 215, 156, 0.22);
-  list-style: none;
-}
-.atlas-welcome li {
-  display: inline-flex;
-  align-items: baseline;
-  font-size: 13px;
-  line-height: 1.3;
-  margin: 0;
-  color: #cde8de;
-  font-weight: 500;
-}
-.atlas-welcome li i {
-  font: 700 12px var(--serif);
-  font-style: normal;
-  margin-right: 5px;
-  color: #f3b562;
-}
-
-.intro-cta {
-  display: flex;
-  gap: 12px;
-  min-width: 0;
-}
-.atlas-welcome .arl-btn {
-  flex: 1.3;
-  gap: 6px;
-  min-height: 44px;
-  padding: 8px 10px;
-  font-size: 15px;
-  font-weight: 600;
-  background: #9e3319;
-  border: 2px solid #f7dfaa;
-  box-shadow: 0 0 0 2px #071116;
-  color: #ffffff;
-}
-.atlas-welcome .arl-btn:hover {
-  background: #b53d1f;
-  border-color: #fff3d1;
-  color: #ffffff;
-}
-.atlas-welcome .intro-browse {
-  flex: 1;
-  border: 2px solid #d5e4de;
-  border-radius: 6px;
-  background: #0f252d;
-  box-shadow: 0 0 0 2px #071116;
-  color: #f5faf8;
-  min-height: 44px;
-  padding: 8px 14px;
-  cursor: pointer;
-  font: 600 14px/1.3 var(--ifm-font-family-base);
-  transition: background-color 0.18s, border-color 0.18s;
-}
-.atlas-welcome .intro-browse:hover {
-  background: #1a3b46;
-  border-color: #ffffff;
-}
-
-/* Distinct high-contrast keyboard focus ring separated cleanly from resting double edge */
-.atlas-welcome .boat-intro-viewport button:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 3px solid #ffd866;
-  outline-offset: 3px;
-  box-shadow: 0 0 0 8px #071116;
-}
-@media (forced-colors: active) {
-  .atlas-welcome .boat-intro-viewport button:focus-visible {
-    outline-color: Highlight;
-    box-shadow: none;
-  }
-}
-
-@media (min-width: 761px) {
-  .intro-copy {
-    text-align: center;
-  }
-  .atlas-welcome .arl-kicker,
-  .atlas-welcome ol {
-    justify-content: center;
-  }
-  .atlas-welcome .arl-kicker::after {
-    content: '';
-    width: 24px;
-    height: 1px;
-    background: rgba(240, 202, 130, 0.72);
-  }
-  .atlas-welcome #intro-desc {
-    text-wrap: balance;
-  }
-}
-
-@media (max-width: 760px) {
-  .boat-intro-top {
-    top: max(10px, env(safe-area-inset-top));
-    left: 10px;
-    right: 10px;
-  }
-  .boat-intro-badge {
-    font-size: 12px;
-    padding: 5px 10px 5px 6px;
-  }
-  .atlas-welcome .intro-stroke,
-  .atlas-welcome .intro-pause {
-    padding: 0 11px;
-    font-size: 13px;
-  }
-  .atlas-welcome-paper {
-    width: min(100vw - 18px, 540px);
-    bottom: max(10px, env(safe-area-inset-bottom));
-    grid-template-columns: 1fr;
-    gap: 9px;
-    padding: 12px 14px;
-  }
-  .atlas-welcome .arl-kicker {
-    font-size: 11.5px;
-  }
-  .atlas-welcome h2 {
-    font-size: 18px;
-    margin-bottom: 2px;
-  }
-  .atlas-welcome #intro-desc {
-    display: none;
-  }
-  .atlas-welcome ol {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px 10px;
-    padding-top: 6px;
-  }
-  .atlas-welcome li {
-    font-size: 12px;
-  }
-  .intro-cta {
-    flex-direction: row;
-    min-width: 0;
-    gap: 8px;
-  }
-  .atlas-welcome .arl-btn {
-    flex: 1.35;
-    padding: 8px 10px;
-    gap: 5px;
-    font-size: 13.5px;
-    white-space: nowrap;
-  }
-  .atlas-welcome .intro-browse {
-    flex: 1;
-    padding: 8px 8px;
-    font-size: 13px;
-    min-height: 44px;
-    white-space: nowrap;
-  }
-}
-
-@media (max-width: 460px) {
-  .boat-intro-top[data-stroke] .boat-intro-badge {
-    padding: 5px;
-  }
-  .boat-intro-top[data-stroke] .boat-intro-badge span {
-    display: none;
-  }
-}
-
-@media (max-width: 380px) {
-  .atlas-welcome .intro-pause span {
-    display: none;
-  }
-  .atlas-welcome .arl-btn,
-  .atlas-welcome .intro-browse {
-    font-size: 12.5px;
-    padding-inline: 7px;
-  }
-}
-
-@media (max-height: 820px) and (min-width: 761px) {
-  .atlas-welcome-paper {
-    padding: 10px 12px;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    gap: 10px;
-  }
-  .atlas-welcome #intro-desc {
-    display: none;
-  }
-  .atlas-welcome h2 {
-    font-size: 20px;
-    margin-bottom: 4px;
-  }
-  .atlas-welcome ol {
-    gap: 5px 10px;
-  }
-  .atlas-welcome li {
-    font-size: 12px;
-  }
-  .atlas-welcome .arl-btn,
-  .atlas-welcome .intro-browse {
-    padding: 7px 6px;
-    font-size: 13.5px;
-  }
-}
-
-/* Keep four readable labels, including when the two actions share a narrow row. */
-@media (max-height: 700px) {
-  .atlas-welcome ol {
-    display: grid;
-    grid-template-columns: auto auto;
-    justify-content: space-evenly;
-    gap: 4px 10px;
-  }
-}
-
-@media (max-height: 560px) {
-  .boat-intro-top {
-    top: max(8px, env(safe-area-inset-top));
-    left: max(10px, env(safe-area-inset-left));
-    right: max(10px, env(safe-area-inset-right));
-  }
-  .atlas-welcome-paper {
-    width: clamp(258px, 65vh, 360px);
-    width: clamp(258px, 65dvh, 360px);
-    bottom: max(6px, env(safe-area-inset-bottom));
-    padding: 8px;
-    gap: 8px;
-  }
-  .atlas-welcome .arl-kicker,
-  .atlas-welcome #intro-desc {
-    display: none;
-  }
-  .atlas-welcome h2 {
-    font-size: 16px;
-    line-height: 1.2;
-    text-align: center;
-    margin: 0 0 4px;
-  }
-  .atlas-welcome ol {
-    padding-top: 4px;
-    gap: 2px 6px;
-  }
-  .atlas-welcome li {
-    font-size: 11px;
-  }
-  .atlas-welcome li i {
-    font-size: 10.5px;
-    margin-right: 3px;
-  }
-  .intro-cta {
-    gap: 9px;
-  }
-  .atlas-welcome .arl-btn,
-  .atlas-welcome .intro-browse {
-    flex: 1;
-    min-height: 44px;
-    padding: 0 2px;
-    gap: 3px;
-    font-size: 12px;
-    white-space: nowrap;
-  }
-}
-
-@media (max-height: 560px), (max-width: 389px) {
-  .atlas-welcome .intro-prefix {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .atlas-welcome button {
-    transition: none;
-  }
+@media(prefers-reduced-motion:reduce){.atlas-welcome[data-finished=true]{transition:none}}
+.boat-controls .intro-stroke{min-width:6em}
+.atlas-welcome .boat-stop{background:linear-gradient(106deg,#0a2926f2,#0a2926cf)}
+@media(max-width:660px){.boat-controls .intro-stroke{min-width:5em}}
+/* Leave the upper corners clear as both gatehouses fill the frame. */
+@media(min-aspect-ratio:6/5) and (min-width:1120px){
+  .boat-stop:is([data-stop=gate],[data-stop=tower],[data-stop=peak]){top:auto;bottom:5%;max-width:28%;padding:9px 14px}
 }
