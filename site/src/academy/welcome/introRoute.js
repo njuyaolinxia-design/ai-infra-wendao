@@ -1,22 +1,13 @@
 let acknowledged = false;
 
-// Also embedded before hydration. No writes while deciding how to enter.
-// An old bookmark or an unfinished exercise counts even without intro.v2.
+// Shared by the first-paint poster and the hydrated player. This lesson
+// replaces the optional WebGL preview, so older learners see it once too.
+// Deep links, including classroom bookmarks, always keep their destination.
 export function initialGuide({search, hash}, seen, env) {
   if (search || hash) return new URLSearchParams(search).get('guide') === '1';
-  if (seen || !env.WebGL2RenderingContext || env.navigator.connection?.saveData ||
-      env.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-  try {
-    const store = env.localStorage;
-    for (const key of ['arl.learning.v1','arl.world.v1','arl.academy.v1','arl.academy.berth.v1',
-      'arl.room.v1','arl.intro.v2','arl.engineer.design.v1']) {
-      if (store.getItem(key) !== null) return false;
-    }
-    for (let i=0; i<store.length; i++) {
-      if (store.key(i)?.startsWith('arl.incident.v1.')) return false;
-    }
-  } catch { /* Private browsing can still use the in-memory decision. */ }
-  return true;
+  if (seen) return false;
+  try { return env.localStorage.getItem('arl.course-film.v1') === null; }
+  catch { return true; }
 }
 
 export function openOnEntry(location) {
@@ -25,7 +16,7 @@ export function openOnEntry(location) {
 
 export function rememberGuide(start) {
   acknowledged = true;
-  try { window.localStorage.setItem('arl.intro.v2', start ? 'start' : 'explore'); }
+  try { window.localStorage.setItem('arl.course-film.v1', start ? 'start' : 'explore'); }
   catch { /* Keep the in-memory decision for this tab. */ }
 }
 

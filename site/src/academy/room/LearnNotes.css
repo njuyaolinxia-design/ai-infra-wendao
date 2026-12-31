@@ -1,0 +1,38 @@
+.rr-page .learn-notes {margin: 1em 0 0; padding: 0; font-size: 16px; border-top: 1px solid var(--line)}
+:is(.learn-notes,.learn-answers) summary {
+  display: list-item; cursor: pointer; color: var(--jade); min-height: 46px;
+  font-weight: 600; line-height: 1.65; padding: 12px 0; text-wrap: pretty;
+}
+.learn-answers .learn-question,.learn-answers .learn-sources {
+  margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--line);
+  background: transparent; box-shadow: none;
+}
+.learn-answers .learn-question>summary {color: var(--ink); padding-inline: 5px}
+.learn-question[open]>summary,.learn-question>summary:hover {color: var(--red)}
+.learn-question>div {padding: 0 7px 15px 1.45em; color: var(--ink); line-height: 1.86}
+.learn-question p {margin: 0; text-wrap: pretty}
+.learn-question p+p {margin-top: .65em}
+.learn-question b {font-size: .93em; color: var(--jade); margin-right: .7em; display: inline-block}
+.learn-sources a {display: block; min-height: 44px; padding: 6px}
+.learn-notes>a,.learn-book section>a {display: inline-block; padding-block: 12px; font-weight: 600}
+main.learn-book {max-width: 900px; margin: 2em auto; padding-inline: clamp(14px,4vw,36px); color: var(--ink); overflow-wrap: anywhere}
+.learn-book :is(header,section) {margin: 22px 0; scroll-margin-top: 100px}
+.learn-book h1 {font: 700 clamp(32px,4vw,54px)/1.3 var(--serif); color: var(--ink)}
+.learn-book h2 {font: 700 clamp(22px,3vw,32px)/1.4 var(--serif); color: var(--ink); margin: 0}
+.learn-book h2 span {display: block; font-size: 16px; margin-bottom: 6px; color: var(--red)}
+.learn-book :is(section,header)>p {font-size: 17px; line-height: 1.8; margin: 10px 0; text-wrap: pretty}
+.learn-book label {font-size: 16px; font-weight: 600; display: block; padding-top: 10px}
+.learn-book input {display: block; width: 100%; padding: .75em; border: 1px solid var(--jade); background: var(--sheet); color: var(--ink);
+  font: inherit; font-size: 16px; margin: 8px 0; min-height: 46px; border-radius: 5px}
+.learn-book [role=status] {color: var(--muted); display: flex; align-items: center; gap: 1em; font-size: 15px; min-height: 44px}
+.learn-book button {font: inherit; color: var(--jade); background: none; border: 0; cursor: pointer; min-height: 44px}
+.learn-book nav {display: grid; grid-template-columns: repeat(4,1fr); gap: 3px 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px}
+.learn-book nav a {font-size: 16px; font-weight: 600; display: flex; gap: 8px; align-items: center; min-height: 44px}
+.learn-book nav small {color: var(--red)}
+.learn-book .learn-answers {padding-inline: clamp(8px,2.2vw,24px); background: var(--sheet); border-block: 1px solid var(--line)}
+.learn-book .learn-answers details:last-child {border: 0}
+@media(max-width: 740px) {
+  .learn-book nav {grid-template-columns: repeat(2,1fr)}
+  .learn-book nav a {font-size: 15px; gap: 5px}
+  .learn-question>div {padding-left: 6px}
+}

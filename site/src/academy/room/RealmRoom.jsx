@@ -11,6 +11,8 @@ import Battle from '../world/Battle';
 import Exercises from '../volume/Exercises';
 import {guide} from '../volume/guide';
 import {notebook} from './notebook';
+import StoryLesson from './StoryLesson';
+import LearnNotes from './LearnNotes';
 import '../volume/Volume.css';
 import './RealmRoom.css';
 
@@ -29,33 +31,10 @@ const transitions={
   peak:'本次比较每秒可用的答卷数。先核对版本，再固定设备和题目，改变同时处理的份数。保留每次测量，才能复查。',
 };
 
-const examples={
-  bamboo:'假如送货员在门口签收了包裹，短信却没发出来，你还会请商家再寄一件吗？先按快递单号查签收记录，才能知道货到了没有。',
-  tower:'第 2 批已经提交，第 3 批只写了一半就断电。先回到第 2 批结束时的状态，再处理第 3 批。这样不会把第 2 批学两遍。',
-};
-
-function FerryIntro(){
-  return <>
-    <h2>过江先记这三件事</h2>
-    <p>想象船上装了一个会选方向的 AI。它负责做决定，我们叫它<b>智能体</b>。江水、礁石、渡口和划船的规则，合起来叫<b>环境</b>。</p>
-    <dl className="rr-stroke">
-      <div><dt>观察</dt><dd>看见什么？<strong>船头有礁石</strong></dd></div>
-      <div><dt>动作</dt><dd>怎么划？<strong>绕到深水区</strong></dd></div>
-      <div><dt>奖励</dt><dd>这一桨几分？<strong>绕行得 0 分</strong></dd></div>
-    </dl>
-    <p>绕过礁石得 0 分，却让下一桨有机会靠岸拿 +1 分。撞上障碍会得 −1 分。</p>
-    <p>根据眼前的情况选择方向的规则叫<b>策略</b>。小船反复试航，根据一路的得分改进策略，这就是<b>强化学习</b>。你先替它掌舵，看看每次选择会留下什么记录。</p>
-  </>;
-}
-
 function Reading({id}){
-  if(id==='ferry')return <FerryIntro/>;
-  const unit=guide[id];
   return <>
-    <h2>{unit.title}</h2>
-    <p>{unit.explain}</p>
-    <div className="rr-example"><b>看一个例子</b><p>{examples[id]||unit.example}</p></div>
-    <p>{unit.bridge}</p>
+    <StoryLesson key={id} id={id}/>
+    <LearnNotes id={id}/>
   </>;
 }
 

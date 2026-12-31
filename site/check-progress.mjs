@@ -150,7 +150,7 @@ export async function checkProgress(withPage,site){
     await enter(3,{resume:true});
     await pass(3,'002000',1,{resume:true});
     return {...w.localStorage};
-  },{'arl.intro.v2':'explore'});
+  },{'arl.course-film.v1':'explore'});
 
   await withPage('',async(w,doc,ready)=>{
     const {map,enter,pass,click}=journey(w,doc,ready,site);

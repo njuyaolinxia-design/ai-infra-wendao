@@ -1,6 +1,6 @@
 # 问道 AI Infra · 网站维护指南
 
-[中文站首页](https://njuyaolinxia-design.github.io/ai-infra-wendao/) · [新手指南](https://njuyaolinxia-design.github.io/ai-infra-wendao/?guide=1) · [入门六关](https://njuyaolinxia-design.github.io/ai-infra-wendao/journey/) · [知识目录](https://njuyaolinxia-design.github.io/ai-infra-wendao/map/) · [框架实践](https://njuyaolinxia-design.github.io/ai-infra-wendao/practice/) · [数学题入门](https://njuyaolinxia-design.github.io/ai-infra-wendao/docs/start/intro/) · [博客订阅](https://njuyaolinxia-design.github.io/ai-infra-wendao/blog/rss.xml)
+[中文站首页](https://njuyaolinxia-design.github.io/ai-infra-wendao/) · [两分钟动画导课](https://njuyaolinxia-design.github.io/ai-infra-wendao/?guide=1) · [入门六关](https://njuyaolinxia-design.github.io/ai-infra-wendao/journey/) · [知识目录](https://njuyaolinxia-design.github.io/ai-infra-wendao/map/) · [框架实践](https://njuyaolinxia-design.github.io/ai-infra-wendao/practice/) · [数学题入门](https://njuyaolinxia-design.github.io/ai-infra-wendao/docs/start/intro/) · [博客订阅](https://njuyaolinxia-design.github.io/ai-infra-wendao/blog/rss.xml)
 
 本站聚焦 RL Infra，用 Docusaurus 构建并通过 GitHub Pages 发布。游戏世界「AI Infra 江湖」的第一卷「山河问道」把八境任务和系统实战串在一起。初次接触 RL，可以从[问津渡](https://njuyaolinxia-design.github.io/ai-infra-wendao/?realm=ferry&step=read#room)开始。想查单个概念，可以直接进入知识目录。框架实践收录 11 个项目的站内教程。[工程进阶](https://njuyaolinxia-design.github.io/ai-infra-wendao/infra/)用一节[显存预备课](https://njuyaolinxia-design.github.io/ai-infra-wendao/docs/advanced/memory/)和 11 节工程课把硬件、算法和真实系统连起来。
 
@@ -68,7 +68,7 @@
 
 ## 新手指南与工程师独立挑战
 
-第一次来可从[新手指南](https://njuyaolinxia-design.github.io/ai-infra-wendao/?guide=1)了解知识范围与学习顺序。完成工程师路线后，试着独立处理[四张故障工单](https://njuyaolinxia-design.github.io/ai-infra-wendao/challenge/)。先查日志、引用源码，再做对照实验，交付修复、验收和回滚方案。网页按结构化选择和复测结果判分，自述留给自己或同伴复核。草稿和成绩只存于当前浏览器，可导出交接单。
+第一次来可从[两分钟动画导课](https://njuyaolinxia-design.github.io/ai-infra-wendao/?guide=1)了解知识范围与学习顺序。完成工程师路线后，试着独立处理[四张故障工单](https://njuyaolinxia-design.github.io/ai-infra-wendao/challenge/)。先查日志、引用源码，再做对照实验，交付修复、验收和回滚方案。网页按结构化选择和复测结果判分，自述留给自己或同伴复核。草稿和成绩只存于当前浏览器，可导出交接单。
 
 解压[实验包](https://njuyaolinxia-design.github.io/ai-infra-wendao/labs/incident-lab.zip)后，进入 incident 目录运行 `python3 punctuation.py pairs-events.jsonl`，在 96 份 CPU 训练答卷上注入标点变化并检查反例。其余三案用教学模型推演运行条件，未在 GPU 集群复现。运行 `npm run check:challenge` 可检查四案规则、复习与复判脚本。
 
@@ -197,9 +197,14 @@ npm run check:labs
 
 成绩和阅读书签只保存在当前浏览器，支持同源标签页同步和旧成绩。清除站点数据会重置记录。浏览器限制存储时仍可学习，刷新后进度可能丢失。
 
-首次进入首页可随舟走完八站。「停桨」和切后台会同时暂停船、桨、水波、灯火与镜头。「手划一桨」前行一个桨程后暂停。手选时辰后，选回「随行舟」即可恢复当前进度的天色。抵达问道峰后镜头升起，转入「问道山水志」。也可直接开课或跳到全景。航行不会获得道印。
+### 动画导课与学习手册
 
-有旧档或已看过开场的读者优先看到选站页。点「重播行舟」或打开 `/?guide=1` 可重看。开启减少动态效果时默认进入选站页，主动重播后可以逐桨查看静止画面。没有 WebGL 2 或启用节省流量时仍可选课。旧版六景在「找课程与工具」里的「3D 行舟赏景」。
+本版首次打开首页播放两分钟的八关导课。已看过旧版行舟的人也可以看到新导课一次。退出导课时将选择写入浏览器的 `arl.course-film.v1`，此后首页直接显示地图，点「重看动画导课」或访问 `/?guide=1` 可重开。课程深链接保持原目的地。开启减少动态效果时默认暂停，切换到后台也会暂停。字幕始终可读，朗读需主动开启并依赖系统中文语音。观看导课与课堂演示不计分。
+
+- [filmScript.js](src/academy/welcome/filmScript.js) 维护每关的三句字幕，每句五秒。[FilmScenes.jsx](src/academy/welcome/FilmScenes.jsx) 让题目、数据和结果随字幕变化。修改示例时，同步核对 [storyLessons.js](src/academy/room/storyLessons.js) 的对照演示、[notebook.js](src/academy/room/notebook.js) 的代码算例和本关实验。
+- 给[学习手册](https://njuyaolinxia-design.github.io/ai-infra-wendao/handbook/)添一则问答，先按问题选一关。在 [learningNotes.js](src/academy/room/learningNotes.js) 或 [infraNotes.js](src/academy/room/infraNotes.js) 的对应数组中追加一项。用 `question` 写读者会问的问题，`answer` 从前置概念开始解释，`example` 提供能算出结果的例子，`pitfall` 点出一个常见误解，`next` 给一个可动手验证的任务。硬件数值写清假设和单位，在 `infraSources` 补充原始资料。只整理通用知识，移除个人信息和非公开数据。
+- 课堂与手册共用 [LearnNotes.jsx](src/academy/room/LearnNotes.jsx)。按主题分享用 `/handbook/#kiln` 等锚点。搜索在本页完成。发布前执行 `npm run build` 和 `npm run check`，检查八关、动画、问答和课程链接。
+- 地图下方「找课程与工具」保留「3D 行舟 · 八境巡游」与六景的「3D 行舟赏景」。在八境巡游里，停桨或切到后台会同时暂停船、桨、水波、灯火与镜头。「手划一桨」前行一个桨程后暂停。选回「随行舟」可恢复对应天色。没有 WebGL 2 的设备也能看导课和选课。
 
 ### 更新八站画卷
 

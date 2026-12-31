@@ -1,6 +1,7 @@
 import React,{useRef} from 'react';
 import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
+import {Icon} from '../common';
 import {stations} from './stations';
 import {wideLandmarks,tallLandmarks} from './landmarks';
 import {guardLessonTap} from '../welcome/introInput';
@@ -22,6 +23,10 @@ export default function RouteMap({loadArt,curriculum,resume,go,replay,bag,unavai
   const explore = useBaseUrl('/world/');
   const {world,course,saved,items,recommended} = curriculum;
   const current = resume?.region.id || recommended?.id || 'ferry';
+  const progress = stations.map(({id},i) => {
+    if(world.passed.includes(id))return '已突破';
+    return world.scores[id] || saved.voyages[id]?.attempts || items[i].done ? '已修习' : '';
+  });
   const press = useRef(null);
   function startTap(e) {
     // Touch browsers may retarget a near miss on the water to a nearby path.
@@ -35,8 +40,7 @@ export default function RouteMap({loadArt,curriculum,resume,go,replay,bag,unavai
   }
   function stationButtons(pins) {
     return stations.map(({id,number,place,skill,wide,tall,task},i) => {
-      const studied = !!(world.scores[id] || saved.voyages[id]?.attempts || items[i].done);
-      const state = world.passed.includes(id)?'已突破':studied?'已修习':'';
+      const state = progress[i];
       const control = <button type="button" key={id} data-realm={id} data-current={id===current}
         aria-label={place+'，'+skill+'。'+task+state} className={pins?'ink-pin':'ink-entry'}
         style={pins?{'--x':wide[0]+'%','--y':wide[1]+'%','--tx':tall[0]+'%','--ty':tall[1]+'%'}:undefined}
@@ -51,44 +55,48 @@ export default function RouteMap({loadArt,curriculum,resume,go,replay,bag,unavai
           <svg className="ink-hit tall" aria-hidden="true" viewBox="0 0 1086 1448"><path d={tallLandmarks[id]}/></svg>
         </>}
         <b>{number}</b>
-        {pins?place:<span><strong>{place}</strong><em>{skill}</em><span>{task}</span></span>}
-        {state&&<i title={state}>✓</i>}
+        {pins?<>{place}<small>{skill}</small></>:<span><strong>{place}</strong><em>{skill}</em><span>{task}</span></span>}
+        {state&&<i title={state}><Icon name="check" size={14}/></i>}
       </button>;
       return pins?control:<li key={id}>{control}</li>;
     });
   }
   return <>
     <div className="ink-layout">
-      <div>
-        <header className="ink-title">
-          <h1 id="campus-title">八境行舟</h1>
-          <p>从左下的石桥出发，沿金线过双闸。<br/>到瀑布前收桨，回头看走过的八站。</p>
-        </header>
-        <figure className="ink-map" onPointerDown={startTap} onPointerMove={trackTap} onPointerUp={trackTap}
-          onPointerCancel={()=>{if(press.current)press.current.moved=true;}}>
-          {loadArt&&<picture>
-            <source media="(max-width: 640px)" srcSet={base+'tall.webp'}/>
-            <img loading="lazy" src={base+'wide.webp'} alt="从渡口向右过水轮、铜炉，穿过双闸向左到月门和竹屋，再经塔到瀑布。"/>
-          </picture>}
-          <Trail/><Trail tall/>
-          {stationButtons(true)}
-        </figure>
-        <div className="ink-key">
-          <div>{resume?<button className="campus-start" type="button" onClick={()=>go(current,resume.step)}>
-            继续{resume.region.place} · {{read:'讲解',lab:'实验',battle:'挑战',code:'代码'}[resume.step]} →</button>:
-            course.started?<Link className="campus-start" to={'/journey/'+(course.recent||course.berth)+'/'}>继续入门第{course.recent||course.berth}关 →</Link>:
-            <h2>第一次来</h2>}
-            <p>{resume?stations.find(s=>s.id===current).task:'从问津渡出发，试试两桨能不能靠岸。'}</p></div>
-          <div><h2>带着问题来</h2><p>显存不够，去赤炉山。训练中断，找归档塔。</p></div>
-        </div>
+      <header className="ink-title">
+        <h1 id="campus-title">八境行舟</h1>
+        <span>已修习 {progress.filter(Boolean).length} / {stations.length}</span>
+        {resume?<button className="campus-start" type="button" onClick={()=>go(current,resume.step)}>
+          继续{resume.region.place} · {{read:'讲解',lab:'实验',battle:'挑战',code:'代码'}[resume.step]} <Icon name="arrow" size={18}/>
+        </button>:course.started?
+          <Link className="campus-start" to={'/journey/'+(course.recent||course.berth)+'/'}>
+            继续入门第{course.recent||course.berth}关 <Icon name="arrow" size={18}/>
+          </Link>:
+          <button className="campus-start" type="button" onClick={e=>{
+            if(e.detail)guardLessonTap(e);
+            go('ferry');
+          }}>从问津渡开始 <Icon name="arrow" size={18}/></button>}
+      </header>
+      <figure className="ink-map" aria-label="八站路线图，选择地标进入课程"
+        onPointerDown={startTap} onPointerMove={trackTap} onPointerUp={trackTap}
+        onPointerCancel={()=>{if(press.current)press.current.moved=true;}}>
+        {loadArt&&<picture>
+          <source media="(max-width: 640px)" srcSet={base+'tall.webp'}/>
+          <img loading="eager" fetchPriority="high" src={base+'wide.webp'} alt="金线从问津渡的石桥出发，依次串起八站，到达瀑布上的问道峰。"/>
+        </picture>}
+        <Trail/><Trail tall/>
+        {stationButtons(true)}
+      </figure>
+      {unavailable&&<p role="status">三维行舟暂不可用，点站名即可进课。</p>}
+      <div className="ink-tools">
+        <button type="button" onClick={replay}><Icon name="refresh" size={16}/>重看动画导课</button>
+        <a href={explore}><Icon name="compass" size={17}/>自由御剑 · 时辰</a>
+        <button type="button" onClick={bag}><Icon name="seal" size={17}/>法宝囊 {world.relics.length}/8</button>
       </div>
-      <ol className="ink-index" aria-label="八站课程目录">{stationButtons(false)}</ol>
-    </div>
-    <div className="ink-tools">
-      <span role="status">{unavailable?'三维行舟暂不可用，点站名即可进课。':'金线标出行船路线，✓ 标出已修习的站点。'}</span>
-      <button type="button" onClick={replay}>重播行舟</button>
-      <a href={explore}>自由御剑 · 水墨图 · 时辰</a>
-      <button type="button" onClick={bag}>法宝囊 {world.relics.length}/8</button>
+      <details className="ink-courses">
+        <summary><Icon name="map" size={19}/>八站课程目录 <Icon name="chevron" size={16}/></summary>
+        <ol className="ink-index" aria-label="八站课程目录">{stationButtons(false)}</ol>
+      </details>
     </div>
   </>;
 }

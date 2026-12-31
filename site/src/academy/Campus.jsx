@@ -19,6 +19,7 @@ import Trial from './world/Trial';
 import {PeakReport} from './world/Peak.jsx';
 import Companion from './story/Companion';
 import Voyage from './BoatTour';
+import CourseFilm from './welcome/CourseFilm';
 import Welcome from './welcome/Welcome';
 import {openOnEntry,previewScript} from './welcome/introRoute';
 import {roomSteps,bookmarkRoom,lastRoom,resumeRoom} from './roomRoute';
@@ -63,11 +64,12 @@ function Bag({progress, close, choose, reset}) {
   </Dialog>;
 }
 
-function Directory({sail,course}){
+function Directory({sail,course,boat}){
   return <details className="campus-directory">
     <summary><Icon name="book" size={19}/>找课程与工具 <small>按主题查阅</small><Icon name="chevron" size={16}/></summary>
     <div>
       <section><b>读课与查先修 · RL Infra</b>
+        <Link to="/handbook/">学习手册 · 按问题查</Link>
         <Link to="/journey/">入门六关 · 点灯 {course.count}/6</Link>
         <Link to="/systems/">系统实战</Link>
         <Link to="/infra/">工程进阶</Link>
@@ -87,6 +89,7 @@ function Directory({sail,course}){
         <Link to="/story/">师徒同行</Link>
         <Link to="/growth/">修炼者成长</Link>
         <Link to="/progress/#training">复习与突破考核</Link>
+        {boat&&<button type="button" onClick={boat}>3D 行舟 · 八境巡游</button>}
         <button type="button" onClick={sail}>3D 行舟赏景</button>
       </section>
     </div>
@@ -129,7 +132,7 @@ export default function Campus({legacy=false}){
 
   useIsomorphicLayoutEffect(()=>{
     setMark(lastRoom());
-    // A first visit starts with only the boat. Defer the atlas artwork until the last turn.
+    // The film and atlas have separate artwork. Fetch the atlas on exit.
     if(!legacy&&openOnEntry({search,hash}))show('intro');
     else {
       document.documentElement.removeAttribute('data-boat-preview');
@@ -190,7 +193,8 @@ export default function Campus({legacy=false}){
     close();
     setDeferMap(false);
     if(begin){
-      go('ferry');
+      if(begin==='resume'&&resume)go(resume.region.id,resume.step);
+      else go('ferry');
       return;
     }
     if(inRoom)back();
@@ -216,7 +220,7 @@ export default function Campus({legacy=false}){
   return <Layout title={requested?region.place+' · '+region.skill:title} noFooter
     description="问道 AI Infra 第一卷 · 山河问道。通过八境学习强化学习基础设施（RL Infra），从一次划船决策到搭建、排查与优化训练系统。">
     <Head>
-      {!legacy&&<script>{previewScript(poster,portrait)}</script>}
+      {!legacy&&<script>{previewScript(poster)}</script>}
       {legacy&&<link rel="preload" href={painting} as="image"/>}
     </Head>
     <main className="arl-wrap wd-world campus">
@@ -256,7 +260,7 @@ export default function Campus({legacy=false}){
             </div>
           </div>
           </>}
-          <Directory course={course} sail={()=>show('voyage')}/>
+          <Directory course={course} boat={legacy?null:()=>show('boat')} sail={()=>show('voyage')}/>
           {legacy&&overlay==='unavailable'&&<p role="status">这台设备暂时无法开启行舟，仍可在总图选择八境。</p>}
         </section>}
         {inRoom&&<>
@@ -266,7 +270,8 @@ export default function Campus({legacy=false}){
           {step==='code'&&region.id==='peak'&&progress.scores.peak===region.moves.length&&<PeakReport/>}
         </>}
       </>}
-      {overlay==='intro'&&<Welcome prepareMap={()=>setDeferMap(false)} portrait={portrait} poster={poster} onChoose={chooseGuide}/>}
+      {overlay==='intro'&&<CourseFilm resume={resume} onChoose={chooseGuide}/>}
+      {overlay==='boat'&&<Welcome prepareMap={()=>setDeferMap(false)} portrait={portrait} poster={poster} onChoose={chooseGuide}/>}
       {overlay==='bag'&&<Bag progress={progress} close={close} choose={id=>go(id,'battle')} reset={()=>{position.current=null;clearWorld();select('ferry');close();}}/>}
       {overlay==='voyage'&&<Voyage initial={1} levels={course.levels} onClose={close} onFailure={()=>show('unavailable')}/>}
     </main>

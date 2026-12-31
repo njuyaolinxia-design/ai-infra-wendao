@@ -73,14 +73,20 @@ for(const key of ['arl.learning.v1','arl.world.v1','arl.academy.v1','arl.academy
   env.localStorage=w.localStorage;
   assert(initialGuide(location,false,env));
   w.localStorage.setItem(key,'saved');
-  assert(!initialGuide(location,false,env),key);
+  assert(initialGuide(location,false,env),key);
+  w.localStorage.setItem('arl.course-film.v1','explore');
+  assert(!initialGuide(location,false,env));
   assert(initialGuide({...location,search:'?guide=1'},true,env));
   assert.equal(w.localStorage.getItem(key),'saved');
   w.close();
 }
 assert(!initialGuide({...location,hash:'#room'},false,env));
-assert(!initialGuide(location,false,{...env,matchMedia:()=>({matches:true})}));
-assert(!initialGuide(location,false,{...env,navigator:{connection:{saveData:true}}}));
+const noGL={localStorage:{getItem:()=>null},WebGL2RenderingContext:undefined};
+assert(initialGuide(location,false,noGL));
+assert(initialGuide(location,false,{...noGL,matchMedia:()=>({matches:true})}));
+assert(initialGuide(location,false,{...noGL,navigator:{connection:{saveData:true}}}));
+assert(!initialGuide({...location,search:'?realm=mill&step=read'},false,noGL));
+assert(!initialGuide(location,true,noGL));
 assert.deepEqual(stations.map(s=>s.id),Object.keys(landmarkRegistry));
 assert.equal(stops.length,8);
 assert.equal(duration,26);

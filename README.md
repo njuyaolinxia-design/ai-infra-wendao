@@ -2,11 +2,13 @@
 
 **从一叶扁舟，到万卡集群。** 这是一个中文互动学习网站，当前主线是强化学习训练系统（RL Infra）。
 
-**[第一次来，打开新手指南 →](https://njuyaolinxia-design.github.io/ai-infra-wendao/?guide=1)**　·　[回八境总图继续学习](https://njuyaolinxia-design.github.io/ai-infra-wendao/)　·　[查知识目录与先修](https://njuyaolinxia-design.github.io/ai-infra-wendao/map/)
+**[两分钟看懂八关要学什么 →](https://njuyaolinxia-design.github.io/ai-infra-wendao/?guide=1)**　·　[回八境总图继续学习](https://njuyaolinxia-design.github.io/ai-infra-wendao/)　·　[查知识目录与先修](https://njuyaolinxia-design.github.io/ai-infra-wendao/map/)
 
 [![问道 AI Infra 八境山河图，点击进入学习首页](site/static/img/eight-realms.webp)](https://njuyaolinxia-design.github.io/ai-infra-wendao/)
 
 [问津渡的第一课](https://njuyaolinxia-design.github.io/ai-infra-wendao/?realm=ferry&step=read#room)从一个问题开始。绕开礁石得 0 分，为什么还值得绕？读完小船的三项记录，拖动船舵，自己划两桨。靠岸得 +1 分，碰到障碍扣 1 分。用手机就能试，无需写代码或准备显卡。
+
+为什么 AI 把 2 + 3 答成了 23？用一个加法助手串起八关。先在讲解里切换例子，看看结果怎样变化，再到实验里自己试。遇到「采样」「显存」「KV Cache」等陌生词，可以展开本关的常见问题，或在[学习手册](https://njuyaolinxia-design.github.io/ai-infra-wendao/handbook/)里搜索。
 
 ## 第一卷 · 山河问道
 
